@@ -19,6 +19,8 @@ import {
   encodeProcessCtrl,
   encodeProcessListReq,
   encodeRunCtrl,
+  encodeStreamEot,
+  encodeStreamOpen,
   PROCESS_ACTION,
   RUN_ACTION,
 } from "@noflo/fbp-protocol";
@@ -130,5 +132,35 @@ export class ExecutionClient {
    */
   injectPacket({ planeId = null, port, payload }) {
     return this.#send(encodePacketSend({ planeId, port, payload }));
+  }
+
+  /**
+   * Open a persistent client stream into an exported inport: the port
+   * stays connected across many `0x47` packets until the matching EOT
+   * (work documents #40, #45). The remote fbp-spec runner holds case
+   * input ports open with this so an ephemeral plane's network does not
+   * reach boundary EOT between sequenced steps.
+   *
+   * @param {Object} stream
+   * @param {number|string|null} [stream.planeId] - nil = main plane
+   * @param {string} stream.port - Inport name
+   * @returns {Promise<void>}
+   */
+  openStream({ planeId = null, port }) {
+    return this.#send(encodeStreamOpen({ planeId, port }));
+  }
+
+  /**
+   * End a client stream opened with {@linkcode openStream}: the runtime
+   * disconnects the port's driver socket and the boundary reaches end of
+   * transmission.
+   *
+   * @param {Object} stream
+   * @param {number|string|null} [stream.planeId] - nil = main plane
+   * @param {string} stream.port - Inport name
+   * @returns {Promise<void>}
+   */
+  closeStream({ planeId = null, port }) {
+    return this.#send(encodeStreamEot({ planeId, port }));
   }
 }

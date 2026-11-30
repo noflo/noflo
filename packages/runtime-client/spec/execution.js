@@ -6,6 +6,8 @@ import {
   decodePacketSend,
   decodeProcessCtrl,
   decodeRunCtrl,
+  decodeStreamEot,
+  decodeStreamOpen,
   RUN_ACTION,
 } from "@noflo/fbp-protocol";
 import { ExecutionClient } from "../src/execution.js";
@@ -77,5 +79,22 @@ describe("ExecutionClient", () => {
     const decoded = decodePacketSend(sent[0]);
     assert.equal(decoded.port, "in");
     assert.equal(decoded.payload, 42);
+  });
+
+  it("sends client stream open and EOT frames", async () => {
+    sent = [];
+    client = new ExecutionClient({
+      send: async (p) => {
+        sent.push(p);
+      },
+    });
+    await client.openStream({ planeId: "plane-1", port: "in" });
+    await client.closeStream({ planeId: "plane-1", port: "in" });
+    const opened = decodeStreamOpen(sent[0]);
+    assert.equal(opened.planeId, "plane-1");
+    assert.equal(opened.port, "in");
+    const closed = decodeStreamEot(sent[1]);
+    assert.equal(closed.planeId, "plane-1");
+    assert.equal(closed.port, "in");
   });
 });
