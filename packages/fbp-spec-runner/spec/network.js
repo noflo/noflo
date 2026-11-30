@@ -149,6 +149,19 @@ describe("in-process test case execution", () => {
     );
   });
 
+  it("resolves the component under test from the classic 'component' field", async () => {
+    await executeTestCase(
+      loader,
+      { topic: "component", component: "test/Repeat" },
+      {
+        name: "classic schema",
+        assertion: "should repeat",
+        inputs: { in: 42 },
+        expect: { out: { equals: 42 } },
+      },
+    );
+  });
+
   it("runs pairwise sequences against a stateful component", async () => {
     await executeTestCase(
       loader,

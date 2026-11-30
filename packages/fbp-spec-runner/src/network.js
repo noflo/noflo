@@ -494,11 +494,14 @@ export async function executeTestCase(
   testCase,
   defaultTimeout = 2000,
 ) {
+  // Classic fbp-spec suites name the component under test in `component`
+  // with `topic: "component"`; topic-as-component is the shorthand form
+  const topic = suite.component ?? suite.topic;
   const timeout = testCase.timeout ?? defaultTimeout;
   const graphJson = resolveFixtureGraph(suite);
   if (graphJson) {
     const graph = noflo.importFbpJson(graphJson);
-    return executeGraphTestCase(loader, graph, suite.topic, testCase, timeout);
+    return executeGraphTestCase(loader, graph, topic, testCase, timeout);
   }
-  return executeComponentTestCase(loader, suite.topic, testCase, timeout);
+  return executeComponentTestCase(loader, topic, testCase, timeout);
 }

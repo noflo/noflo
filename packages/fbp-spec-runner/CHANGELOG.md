@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- Suites using the classic fbp-spec schema now resolve the component under test from the `component` field (`topic: "component"`), instead of loading the literal topic "component"; topic-as-component remains the shorthand form
 ### Added
 - `envelope` expectation operator for the volvelle platform standard error envelope: matches a 3-element `[code, source, message]` array by required `code` and optional `source`/`message`, each with deep equality. A declared profile operator shared with MicroFlo's native evaluator (work document #56)
 - Silence expectations: an empty expectation list (`expect: { port: [] }`) asserts the port received no data packets during the step window. The network is awaited into quiescence (aggregate load 0 across a macrotask drain turn with no new arrivals) before evaluation, bounded by the case timeout. Previously an empty list wrongly waited for any packet and applied no checks (work documents #20 update #5, #56)
