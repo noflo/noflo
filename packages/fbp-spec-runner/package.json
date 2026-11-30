@@ -27,6 +27,14 @@
   "bin": {
     "fbp-spec-runner": "src/cli.js"
   },
+  "exports": {
+    ".": "./src/cli.js",
+    "./compiler": "./src/compiler.js",
+    "./network": "./src/network.js",
+    "./assertions": "./src/assertions.js",
+    "./loader": "./src/loader.js",
+    "./fixture": "./src/fixture.js"
+  },
   "files": [
     "src",
     "vendor",

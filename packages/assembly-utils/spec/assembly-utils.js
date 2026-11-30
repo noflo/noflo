@@ -2,8 +2,8 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { loadSuitesFromFile } from "@noflo/fbp-spec-runner/src/loader.js";
-import { executeTestCase } from "@noflo/fbp-spec-runner/src/network.js";
+import { loadSuitesFromFile } from "@noflo/fbp-spec-runner/loader";
+import { executeTestCase } from "@noflo/fbp-spec-runner/network";
 import { createNodeModulesRegistry } from "@noflo/loader-node";
 import noflo from "@noflo/noflo";
 
