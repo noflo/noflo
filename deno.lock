@@ -251,6 +251,19 @@
           ]
         }
       },
+      "packages/fbp-spec-runner-remote": {
+        "packageJson": {
+          "dependencies": [
+            "npm:@noflo/fbp-protocol@^2.0.0-alpha.14",
+            "npm:@noflo/fbp-spec-runner@^2.0.0-alpha.14",
+            "npm:@noflo/graph@^2.0.0-alpha.14",
+            "npm:@noflo/runtime-client@^2.0.0-alpha.14",
+            "npm:@reticulum/core@0.10",
+            "npm:@reticulum/node@0.10",
+            "npm:@types/node@24"
+          ]
+        }
+      },
       "packages/loader-node": {
         "packageJson": {
           "dependencies": [

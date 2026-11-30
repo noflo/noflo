@@ -108,6 +108,77 @@ describe("fbp-spec expectation operators", () => {
     const err = new Error("boom");
     assert.throws(() => evaluatePacket(err, { noterror: null }, "out"), /boom/);
   });
+  it("envelope matches the 3-element error envelope", () => {
+    evaluatePacket(
+      [2, "msg/GetBool", "wrong type"],
+      { envelope: { code: 2 } },
+      "error",
+    );
+    evaluatePacket(
+      [2, "msg/GetBool", "wrong type"],
+      { envelope: { code: 2, source: "msg/GetBool" } },
+      "error",
+    );
+    evaluatePacket(
+      [2, "msg/GetBool", "wrong type"],
+      { envelope: { code: 2, message: "wrong type" } },
+      "error",
+    );
+    evaluatePacket(
+      [2, "msg/GetBool", "wrong type"],
+      { envelope: { code: 2, source: "msg/GetBool", message: "wrong type" } },
+      "error",
+    );
+  });
+  it("envelope fails on code, source, or message mismatch", () => {
+    assert.throws(
+      () =>
+        evaluatePacket(
+          [2, "msg/GetBool", "wrong type"],
+          { envelope: { code: 3 } },
+          "error",
+        ),
+      /envelope code/,
+    );
+    assert.throws(
+      () =>
+        evaluatePacket(
+          [2, "msg/GetBool", "wrong type"],
+          { envelope: { code: 2, source: "other" } },
+          "error",
+        ),
+      /envelope source/,
+    );
+    assert.throws(
+      () =>
+        evaluatePacket(
+          [2, "msg/GetBool", "wrong type"],
+          { envelope: { code: 2, message: "other" } },
+          "error",
+        ),
+      /envelope message/,
+    );
+  });
+  it("envelope requires an envelope-shaped actual and a code in the expectation", () => {
+    assert.throws(
+      () =>
+        evaluatePacket(new Error("boom"), { envelope: { code: 2 } }, "error"),
+      /3-element error envelope/,
+    );
+    assert.throws(
+      () => evaluatePacket([2, "src"], { envelope: { code: 2 } }, "error"),
+      /3-element error envelope/,
+    );
+    assert.throws(
+      () =>
+        evaluatePacket(
+          [2, "src", "boom"],
+          { envelope: { source: "src" } },
+          "error",
+        ),
+      /must carry a 'code'/,
+    );
+  });
   it("unknown operator errors with the available list", () => {
     assert.throws(
       () => findOperator({ frobnicate: 1 }),

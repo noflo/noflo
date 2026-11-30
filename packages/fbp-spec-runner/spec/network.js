@@ -59,11 +59,72 @@ async function registerTestComponents(loader) {
     });
     return c;
   };
+  const silent = () => {
+    const c = new noflo.Component();
+    c.inPorts.add("in", { datatype: "all" });
+    c.outPorts.add("out", { datatype: "all" });
+    c.process((input, output) => {
+      input.getData("in");
+      output.done();
+    });
+    return c;
+  };
+  const once = () => {
+    const c = new noflo.Component();
+    c.inPorts.add("in", { datatype: "all" });
+    c.outPorts.add("out", { datatype: "all" });
+    let fired = false;
+    c.process((input, output) => {
+      const data = input.getData("in");
+      if (fired) {
+        output.done();
+        return;
+      }
+      fired = true;
+      output.sendDone({ out: data });
+    });
+    return c;
+  };
+  const oneOfTwo = () => {
+    const c = new noflo.Component();
+    c.inPorts.add("in", { datatype: "all" });
+    c.outPorts.add("a", { datatype: "all" });
+    c.outPorts.add("b", { datatype: "all" });
+    c.process((input, output) => {
+      output.sendDone({ a: input.getData("in") });
+    });
+    return c;
+  };
+  const bothPorts = () => {
+    const c = new noflo.Component();
+    c.inPorts.add("in", { datatype: "all" });
+    c.outPorts.add("a", { datatype: "all" });
+    c.outPorts.add("b", { datatype: "all" });
+    c.process((input, output) => {
+      const data = input.getData("in");
+      output.sendDone({ a: data, b: data });
+    });
+    return c;
+  };
+  const envelopePort = () => {
+    const c = new noflo.Component();
+    c.inPorts.add("in", { datatype: "all" });
+    c.outPorts.add("error", { datatype: "all" });
+    c.process((_input, output) => {
+      output.sendDone({ error: [2, "test/EnvelopePort", "boom"] });
+    });
+    return c;
+  };
   loader.registerComponent("test", "Repeat", repeat);
   loader.registerComponent("test", "Accumulate", accumulate);
   loader.registerComponent("test", "Boom", boom);
   loader.registerComponent("test", "FailsPort", failsPort);
   loader.registerComponent("test", "NeverSend", neverSend);
+  loader.registerComponent("test", "Silent", silent);
+  loader.registerComponent("test", "Once", once);
+  loader.registerComponent("test", "OneOfTwo", oneOfTwo);
+  loader.registerComponent("test", "BothPorts", bothPorts);
+  loader.registerComponent("test", "EnvelopePort", envelopePort);
   await loader.listComponents();
 }
 
@@ -81,6 +142,19 @@ describe("in-process test case execution", () => {
       { topic: "test/Repeat" },
       {
         name: "simple",
+        assertion: "should repeat",
+        inputs: { in: 42 },
+        expect: { out: { equals: 42 } },
+      },
+    );
+  });
+
+  it("resolves the component under test from the classic 'component' field", async () => {
+    await executeTestCase(
+      loader,
+      { topic: "component", component: "test/Repeat" },
+      {
+        name: "classic schema",
         assertion: "should repeat",
         inputs: { in: 42 },
         expect: { out: { equals: 42 } },
@@ -183,6 +257,112 @@ describe("in-process test case execution", () => {
         },
       ),
       /Mismatch between number of inputs/,
+    );
+  });
+
+  it("asserts silence when the port receives nothing", async () => {
+    await executeTestCase(
+      loader,
+      { topic: "test/Silent" },
+      {
+        name: "silence",
+        assertion: "should stay silent",
+        inputs: { in: 1 },
+        expect: { out: [] },
+      },
+      200,
+    );
+  });
+
+  it("fails the silence expectation when data arrives", async () => {
+    await assert.rejects(
+      executeTestCase(
+        loader,
+        { topic: "test/Repeat" },
+        {
+          name: "unexpected packet",
+          assertion: "should fail on silence",
+          inputs: { in: 1 },
+          expect: { out: [] },
+        },
+        200,
+      ),
+      /Expected no packets on port out/,
+    );
+  });
+
+  it("combines data and silence expectations in one step", async () => {
+    await executeTestCase(
+      loader,
+      { topic: "test/OneOfTwo" },
+      {
+        name: "mixed",
+        assertion: "should emit on one port and stay silent on the other",
+        inputs: { in: 1 },
+        expect: { a: { equals: 1 }, b: [] },
+      },
+      200,
+    );
+    await assert.rejects(
+      executeTestCase(
+        loader,
+        { topic: "test/BothPorts" },
+        {
+          name: "mixed inverted",
+          assertion: "should fail when the silent port is an emitting one",
+          inputs: { in: 1 },
+          expect: { a: [], b: { equals: 1 } },
+        },
+        200,
+      ),
+      /Expected no packets on port a/,
+    );
+  });
+
+  it("asserts silence in a later step of a stateful sequence", async () => {
+    await executeTestCase(
+      loader,
+      { topic: "test/Once" },
+      {
+        name: "stateful silence",
+        assertion: "should emit once then go silent",
+        inputs: [{ in: 1 }, { in: 2 }],
+        expect: [{ out: { equals: 1 } }, { out: [] }],
+      },
+      200,
+    );
+  });
+
+  it("asserts the error port as a silence expectation", async () => {
+    await assert.rejects(
+      executeTestCase(
+        loader,
+        { topic: "test/EnvelopePort" },
+        {
+          name: "error silence",
+          assertion: "should fail when the error port is not silent",
+          inputs: { in: 1 },
+          expect: { error: [] },
+        },
+        200,
+      ),
+      /Expected no packets on port error/,
+    );
+  });
+
+  it("matches the error envelope on the error port", async () => {
+    await executeTestCase(
+      loader,
+      { topic: "test/EnvelopePort" },
+      {
+        name: "envelope",
+        assertion: "should carry the standard error envelope",
+        inputs: { in: 1 },
+        expect: {
+          error: { envelope: { code: 2, source: "test/EnvelopePort" } },
+        },
+      },
+      200,
     );
   });
 });
@@ -498,6 +678,57 @@ describe("in-process execution against explicit fixture graphs", () => {
         },
       ),
       /no exported inlet port 'nope'/,
+    );
+  });
+
+  it("asserts silence on an exported fixture outport", async () => {
+    await executeTestCase(
+      loader,
+      {
+        topic: "test/OneOfTwo",
+        fixture: {
+          type: "json",
+          data: JSON.stringify({
+            processes: { Testee: { component: "test/OneOfTwo" } },
+            inports: { in: { process: "Testee", port: "in" } },
+            outports: {
+              a: { process: "Testee", port: "a" },
+              b: { process: "Testee", port: "b" },
+            },
+          }),
+        },
+      },
+      {
+        name: "fixture silence",
+        assertion: "should emit on one export and stay silent on the other",
+        inputs: { in: 1 },
+        expect: { a: { equals: 1 }, b: [] },
+      },
+      200,
+    );
+  });
+
+  it("asserts silence in a stateful sequence through a fixture", async () => {
+    await executeTestCase(
+      loader,
+      {
+        topic: "test/Once",
+        fixture: {
+          type: "json",
+          data: JSON.stringify({
+            processes: { Testee: { component: "test/Once" } },
+            inports: { in: { process: "Testee", port: "in" } },
+            outports: { out: { process: "Testee", port: "out" } },
+          }),
+        },
+      },
+      {
+        name: "fixture stateful silence",
+        assertion: "should emit once then go silent through the graph",
+        inputs: [{ in: 1 }, { in: 2 }],
+        expect: [{ out: { equals: 1 } }, { out: [] }],
+      },
+      200,
     );
   });
 });

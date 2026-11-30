@@ -21,7 +21,7 @@
  */
 /* @ts-self-types="./network-host.d.ts" */
 
-import { createNetwork } from "@noflo/noflo";
+import { createNetwork, internalSocket } from "@noflo/noflo";
 
 /**
  * The network lifecycle host: owns the NoFlo `Network` built from the
@@ -165,9 +165,59 @@ export class NetworkHost extends EventTarget {
     this.#subscribeNetwork(network);
     this.network = network;
     await network.connect();
+    this.#observeOutportExports(network);
     await network.start();
     this.starting = null;
     return network;
+  }
+
+  /**
+   * Attach boundary observation sockets to the graph's exported outports.
+   * The engine contract is that a send into an unattached outport vanishes;
+   * under the runtime the graph boundary is observed — the runtime is the
+   * peer at the output edge — so a boundary emission surfaces as an `ip`
+   * event (the SPEC §7 DATA envelope case with a nil target) instead of
+   * vanishing silently. This is what makes exported outports observable by
+   * telemetry subscribers — the remote fbp-spec runner's case-output path
+   * (work document #56) — and it matches the 1.x runtimes, which attached
+   * to exported ports as the consumer.
+   *
+   * Ports that already feed an internal edge keep their engine semantics
+   * untouched: their packets are observable through the edge, and a second
+   * attached socket would engage the engine's fan-out contract. The engine
+   * does not follow live graph changes while a network runs (the gap this
+   * module surfaces), so the attach decision is stable for the build.
+   *
+   * @param {import("@noflo/noflo").Network} network
+   * @returns {void}
+   */
+  #observeOutportExports(network) {
+    for (const exp of this.graph.exports()) {
+      if (exp.direction !== "outport") {
+        continue;
+      }
+      const process = network.processes?.[exp.internal.node];
+      const port = process?.component?.outPorts?.ports?.[exp.internal.port];
+      if (!port || port.sockets.length > 0) {
+        continue;
+      }
+      const socket = internalSocket.createSocket(undefined, {
+        async: this.asyncDelivery,
+      });
+      socket.from = {
+        process,
+        port: exp.internal.port,
+        ...(typeof exp.internal.index === "number"
+          ? { index: exp.internal.index }
+          : {}),
+      };
+      if (port.isAddressable()) {
+        port.attach(socket, exp.internal.index ?? null);
+      } else {
+        port.attach(socket);
+      }
+      network.subscribeSocket(socket);
+    }
   }
 
   /**
