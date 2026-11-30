@@ -1,0 +1,47 @@
+{
+  "name": "@noflo/fbp-spec-runner-remote",
+  "version": "2.0.0-alpha.14",
+  "description": "fbp-spec test runner driving FBP Protocol 2.0 runtimes over Reticulum, built on node:test",
+  "keywords": [
+    "fbp",
+    "flowbased",
+    "noflo",
+    "testing",
+    "fbp-spec",
+    "fbp-protocol"
+  ],
+  "author": "Henri Bergius <henri.bergius@iki.fi>",
+  "license": "EUPL-1.2",
+  "type": "module",
+  "engines": {
+    "node": ">= 22"
+  },
+  "dependencies": {
+    "@noflo/fbp-protocol": "^2.0.0-alpha.14",
+    "@noflo/fbp-spec-runner": "^2.0.0-alpha.14",
+    "@noflo/graph": "^2.0.0-alpha.14",
+    "@noflo/runtime-client": "^2.0.0-alpha.14",
+    "@reticulum/core": "^0.10.0",
+    "@reticulum/node": "^0.10.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0"
+  },
+  "bin": {
+    "fbp-spec-runner-remote": "src/cli.js"
+  },
+  "files": [
+    "src",
+    "CHANGELOG.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git://github.com/noflo/noflo.git"
+  },
+  "scripts": {
+    "test": "node --test spec/*.js",
+    "test:deno": "deno test --allow-all --no-check spec/*.js",
+    "test:bun": "bun test ./spec/*.js",
+    "types": "find src -name '*.d.ts' -delete && tsc -p tsconfig.json"
+  }
+}
