@@ -222,6 +222,21 @@ describe("remote fbp-spec interaction over the full protocol stack", () => {
       );
     }
 
+    // The outport emission must be observable at the graph boundary: the
+    // runtime attaches to unattached exported outports as the consumer, so
+    // the pass-through surfaces as DATA with a nil target (SPEC §7
+    // envelope case; work document #56)
+    const outbound = events.find(
+      (e) =>
+        e.eventType === EVENT_TYPE.DATA &&
+        Array.isArray(e.payload?.[0]) &&
+        e.payload[0][0] === "pass" &&
+        e.payload[0][1] === "out" &&
+        e.payload[1] === null,
+    );
+    assert.ok(outbound, "an outport-boundary DATA event with nil target");
+    assert.equal(outbound.payload[2], "hello");
+
     // --- Step 7: query the status ---
     send(encodeGetStatus());
     await new Promise((resolve) => setTimeout(resolve, 10));

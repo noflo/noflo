@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- Exported outports with no attached edge are now observed at the graph boundary: `NetworkHost` attaches a boundary socket to each unattached outport export when it builds a network, so a boundary emission surfaces as a `0x01 DATA` flowtrace event with a nil target (the SPEC §7 envelope case) instead of vanishing by the engine's unattached-send contract. Ports that already feed an internal edge keep their engine semantics untouched — their packets were already observable through the edge, and a second socket would engage the fan-out contract. This is what makes case outputs observable by telemetry subscribers, the remote fbp-spec runner's output path (work document #56), and it matches the 1.x runtimes' consumer-attached semantics
 ### Removed
 - `SchemaTable.loadPackage(pkgDir)`: the filesystem half of schema package loading moved to `@noflo/nodejs` as `loadSchemaPackage(table, pkgDir)`, leaving the runtime core's sources free of Node builtins so `@noflo/runtime` loads in browsers as plain ESM under the no-build contract (work document #18) — persistence was already runtime policy, and reading package directories is the host's business. Hosts read manifests and bodies themselves and hand each body to the new isomorphic `SchemaTable.addPackageSchema(id, digest, body)`, which keeps the digest-pin verification (a mismatch fails loudly) and files the entry into the package-loaded section, outside the project-write budget. `@noflo/runtime` is now guarded by `check:browser` like the other browser-reachable packages
 
