@@ -16,7 +16,7 @@ import { parseArgs } from "../src/cli.js";
 
 describe("remote runner CLI arguments", () => {
   it("applies the documented defaults", () => {
-    const state = parseArgs(["spec/suite.yaml"]);
+    const state = parseArgs(["--runtime", "my-runtime", "spec/suite.yaml"]);
     assert.equal(state.code, 0);
     assert.deepEqual(state.targets, ["spec/suite.yaml"]);
     assert.equal(state.iface, "127.0.0.1:4242");
@@ -49,5 +49,28 @@ describe("remote runner CLI arguments", () => {
   it("rejects unknown options and missing values", () => {
     assert.throws(() => parseArgs(["--frobnicate"]), /Unknown option/);
     assert.throws(() => parseArgs(["--runtime"]), /requires a value/);
+  });
+
+  it("validates the destination hash and quiet window", () => {
+    assert.throws(
+      () => parseArgs(["--dest", "zz", "spec/"]),
+      /even-length hex/,
+    );
+    assert.throws(() => parseArgs(["--dest", "abc", "spec/"]), /hex/);
+    assert.throws(
+      () => parseArgs(["--quiet-ms", "abc", "spec/"]),
+      /non-negative number/,
+    );
+    assert.throws(
+      () => parseArgs(["--quiet-ms", "-1", "spec/"]),
+      /non-negative number/,
+    );
+    assert.equal(parseArgs(["--dest", "aabb", "spec/"]).dest, "aabb");
+    assert.equal(parseArgs(["--quiet-ms", "750", "spec/"]).quietMs, 750);
+  });
+
+  it("fails fast when neither --runtime nor --dest is given", () => {
+    const state = parseArgs(["spec/suite.yaml"]);
+    assert.equal(state.code, 1);
   });
 });

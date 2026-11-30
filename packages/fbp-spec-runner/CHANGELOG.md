@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- The backend modules are published as package export subpaths (`./compiler`, `./network`, `./assertions`, `./loader`, `./fixture`), matching the JSR export map: alternate execution backends build on the shared suite core without deep-importing `src/` (work document #56, consumed by `@noflo/fbp-spec-runner-remote`)
 ### Fixed
 - Suites using the classic fbp-spec schema now resolve the component under test from the `component` field (`topic: "component"`), instead of loading the literal topic "component"; topic-as-component remains the shorthand form
 ### Added

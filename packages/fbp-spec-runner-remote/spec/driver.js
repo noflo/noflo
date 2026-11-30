@@ -152,7 +152,10 @@ function fakeLink(server, linkId) {
     /** @type {Record<string, ((event: any) => void)[]>} */ ({});
   const link = {
     addEventListener(type, handler) {
-      (listeners[type] ??= []).push(handler);
+      if (!listeners[type]) {
+        listeners[type] = [];
+      }
+      listeners[type].push(handler);
     },
     removeEventListener(type, handler) {
       listeners[type] = (listeners[type] ?? []).filter((h) => h !== handler);

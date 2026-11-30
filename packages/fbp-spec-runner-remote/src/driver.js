@@ -14,11 +14,19 @@
  *   Sequence semantics are the shared core's (`runSequence` from
  *   `@noflo/fbp-spec-runner/network`): pairwise in-series steps, the
  *   `error` port rule, `envelope`, and silence expectations. The remote
- *   divergences are the wire's: the case timeout is wall-clock for the
- *   whole remote case, sends wait on the runtime's telemetry flush
- *   cadence, and the quiescence drain before a silence evaluation is a
- *   telemetry-quiet window (no new DATA events for `quietMs`) — a remote
- *   runner has no activation-load visibility.
+ *   divergences are the wire's:
+ *
+ *   - the case timeout is wall-clock for the whole remote case;
+ *   - sends resolve at the runtime's telemetry flush cadence;
+ *   - the quiescence drain before a silence evaluation is a telemetry-
+ *     quiet window (no new DATA events for `quietMs`) — a remote runner
+ *     has no activation-load visibility;
+ *   - a step with inputs but no `expect` completes immediately instead of
+ *     awaiting network quiescence: over the wire there is no settle
+ *     condition to wait on, so a late DATA packet from such a step lands
+ *     in the next step's window and fails that step's silence expectation
+ *     (correct per the pairwise window semantics, but worth knowing
+ *     before writing a silence assertion after an expect-less step);
  */
 /* @ts-self-types="./driver.d.ts" */
 
@@ -156,6 +164,13 @@ async function synthesizedTopicModel(session, topic) {
 /**
  * Map a flowtrace DATA envelope source ref to the public outport it
  * emitted from, or null when the source is not an observed export.
+ *
+ * Known limitation: the index part of a source ref is ignored, so a
+ * fixture with several exports wired to different indexes of one
+ * addressable outport would conflate them — every index matches the same
+ * public name. The suites this runner targets (the volvelle set) do not
+ * use addressable outports; the in-process fixture path does honor the
+ * index.
  *
  * @param {any} src - `[node, port, index?]` or nil
  * @param {Map<string, { node: string, port: string, index?: number }>} outports

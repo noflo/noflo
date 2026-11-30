@@ -41,8 +41,8 @@ Options:
 
 Runs fbp-spec YAML/JSON suites against an FBP Protocol 2.0 runtime.
 Each case runs on its own ephemeral plane; the runtime's granted
-capabilities must cover GRAPH_READ, GRAPH_EDIT, LIFECYCLE_CTRL, and
-TELEMETRY_READ.`;
+capabilities must cover GRAPH_READ, GRAPH_EDIT, LIFECYCLE_CTRL,
+TELEMETRY_READ, and COMPONENT_READ.`;
 
 /**
  * Recursively collect spec files from a path.
@@ -96,10 +96,10 @@ export function parseArgs(argv = []) {
       return v;
     };
     if (arg === "--runtime") state.runtime = value();
-    else if (arg === "--dest") state.dest = value();
+    else if (arg === "--dest") state.dest = parseDest(value());
     else if (arg === "--interface") state.iface = value();
     else if (arg === "--identity") state.identity = value();
-    else if (arg === "--quiet-ms") state.quietMs = Number(value());
+    else if (arg === "--quiet-ms") state.quietMs = parseQuietMs(value());
     else if (arg === "-h" || arg === "--help") {
       console.log(HELP);
       state.code = -1;
@@ -109,7 +109,41 @@ export function parseArgs(argv = []) {
       state.targets.push(arg);
     }
   }
+  if (state.code === 0 && !state.runtime && !state.dest) {
+    console.error(
+      `No runtime target: pass --runtime <name> or --dest <hex>\n\n${HELP}`,
+    );
+    state.code = 1;
+  }
   return state;
+}
+
+/**
+ * Parse a destination hash given as hex. Odd-length tails and non-hex
+ * characters are usage errors, not silent zeros.
+ *
+ * @param {string} hex
+ * @returns {string}
+ */
+function parseDest(hex) {
+  if (!/^[0-9a-fA-F]+$/.test(hex) || hex.length % 2 !== 0) {
+    throw new Error(`--dest must be an even-length hex string, got '${hex}'`);
+  }
+  return hex;
+}
+
+/**
+ * Parse the silence quiet window in milliseconds.
+ *
+ * @param {string} raw
+ * @returns {number}
+ */
+function parseQuietMs(raw) {
+  const parsed = Number(raw);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    throw new Error(`--quiet-ms must be a non-negative number, got '${raw}'`);
+  }
+  return parsed;
 }
 
 /**
@@ -177,9 +211,8 @@ export function registerSuites(state) {
       );
       const destinationHash = state.dest
         ? Uint8Array.from(
-            (state.dest.match(/../g) ?? []).map((/** @type {string} */ byte) =>
-              Number.parseInt(byte, 16),
-            ),
+            /** @type {string} */ (state.dest).match(/../g) ?? [],
+            (/** @type {string} */ byte) => Number.parseInt(byte, 16),
           )
         : undefined;
       session = await createSession({
