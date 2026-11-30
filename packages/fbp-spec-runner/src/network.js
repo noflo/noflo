@@ -39,7 +39,7 @@ import { resolveFixtureGraph } from "./fixture.js";
  * @param {string} description - For the timeout error message
  * @returns {Promise<void>}
  */
-function waitFor(condition, timeoutMs, description) {
+export function waitFor(condition, timeoutMs, description) {
   return new Promise((resolve, reject) => {
     let done = false;
     const finish = (/** @type {Error | null} */ err) => {
@@ -70,7 +70,7 @@ function waitFor(condition, timeoutMs, description) {
  * @param {Record<string, any>} testCase - The fbp-spec testcase
  * @returns {{ inputs: Record<string, any>[], expects: (Record<string, any> | undefined)[] }}
  */
-function normalizeSequence(testCase) {
+export function normalizeSequence(testCase) {
   const inputs = Array.isArray(testCase.inputs)
     ? testCase.inputs
     : [testCase.inputs];
@@ -136,8 +136,9 @@ async function quiesce(handlers, deadlineMs) {
  *   expect: (ports: string[]) => void,
  *   timeout: number,
  * }} handlers
+ * @returns {Promise<void>}
  */
-async function runSequence(sequence, handlers) {
+export async function runSequence(sequence, handlers) {
   const caseDeadline = Date.now() + handlers.timeout;
   for (let i = 0; i < sequence.inputs.length; i += 1) {
     const stepInputs = sequence.inputs[i] || {};

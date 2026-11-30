@@ -20,10 +20,16 @@ import { executeTestCase } from "./network.js";
  * Case names combine the case `name` with its required `assertion`
  * description.
  *
+ * The execution backend is pluggable (work document #56): `context.execute`
+ * defaults to the in-process `executeTestCase` and receives the same
+ * `(loader, suite, testCase, timeout)` shape — a remote backend binds its
+ * session instead of the loader.
+ *
  * @param {Record<string, any>} suite
- * @param {{ loader: import("@noflo/noflo").ComponentLoader }} context
+ * @param {{ loader: import("@noflo/noflo").ComponentLoader, execute?: (loader: any, suite: Record<string, any>, testCase: Record<string, any>, timeout: number) => Promise<void> }} context
  */
 export function compileSuite(suite, context) {
+  const execute = context.execute ?? executeTestCase;
   const describeOptions = suite.skip ? { skip: suite.skip } : {};
   describe(suite.name || suite.topic, describeOptions, () => {
     for (const testCase of suite.cases || []) {
@@ -36,7 +42,7 @@ export function compileSuite(suite, context) {
         ? `${testCase.name} — ${testCase.assertion}`
         : testCase.name;
       it(label, testOptions, () =>
-        executeTestCase(context.loader, suite, testCase, timeout),
+        execute(context.loader, suite, testCase, timeout),
       );
     }
   });
