@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- `envelope` expectation operator for the volvelle platform standard error envelope: matches a 3-element `[code, source, message]` array by required `code` and optional `source`/`message`, each with deep equality. A declared profile operator shared with MicroFlo's native evaluator (work document #56)
 
 ## [2.0.0-alpha.14] - 2026-11-24
 

@@ -123,6 +123,46 @@ const operators = {
       `Failed on port ${portName}: cannot check contains on ${JSON.stringify(actual)}`,
     );
   },
+  /**
+   * The volvelle platform error envelope: a 3-element `[code, source,
+   * message]` array (volvelle components.md §1, standard error envelope).
+   * Declared profile operator shared with MicroFlo's native evaluator
+   * (work document #56): JSONPath extraction cannot express this portably
+   * on embedded executors. The expectation object carries `code`
+   * (required) and optional `source`/`message`, each matched with deep
+   * equality.
+   */
+  envelope(actual, expected, portName) {
+    assert.ok(
+      Array.isArray(actual) && actual.length === 3,
+      `Failed on ${portName}: expected a 3-element error envelope [code, source, message], got ${JSON.stringify(actual)}`,
+    );
+    const [code, source, message] = actual;
+    assert.ok(
+      "code" in expected,
+      `Failed on ${portName}: the envelope expectation must carry a 'code'`,
+    );
+    assert.deepStrictEqual(
+      code,
+      expected.code,
+      `Failed on ${portName}: envelope code expected ${JSON.stringify(expected.code)}, got ${JSON.stringify(code)}`,
+    );
+    if ("source" in expected) {
+      assert.deepStrictEqual(
+        source,
+        expected.source,
+        `Failed on ${portName}: envelope source expected ${JSON.stringify(expected.source)}, got ${JSON.stringify(source)}`,
+      );
+    }
+    if ("message" in expected) {
+      assert.deepStrictEqual(
+        message,
+        expected.message,
+        `Failed on ${portName}: envelope message expected ${JSON.stringify(expected.message)}, got ${JSON.stringify(message)}`,
+      );
+    }
+  },
+
   noterror(actual) {
     // Like fbp-spec, any error-like value fails the expectation by being
     // thrown; non-errors pass silently
