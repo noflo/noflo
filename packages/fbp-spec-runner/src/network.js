@@ -88,13 +88,16 @@ export function normalizeSequence(testCase) {
 /**
  * Await network quiescence before silence assertions (work document #20
  * update #5, graduated as the declared profile of work document #56): the
- * network must show aggregate load 0 across a full macrotask drain turn
- * with no new packet arrivals, so packets already admitted but not yet
- * delivered — and follow-up activations they would trigger — are observed
- * before "nothing arrived" is asserted. Bounded by the case deadline:
- * absence is verified until settle or timeout, whichever comes first.
+ * network must show aggregate load 0 across a full drain turn with no new
+ * packet arrivals, so packets already admitted but not yet delivered — and
+ * follow-up activations they would trigger — are observed before
+ * "nothing arrived" is asserted. Bounded by the case deadline: absence is
+ * verified until settle or timeout, whichever comes first.
  *
- * @param {{ hasError: () => Error | null, settled: () => boolean, arrivals: () => number }} handlers
+ * The drain turn is backend physics (`handlers.drain`): one macrotask turn
+ * in-process, a telemetry-quiet window over the wire.
+ *
+ * @param {{ hasError: () => Error | null, settled: () => boolean, arrivals: () => number, drain: () => Promise<void> }} handlers
  * @param {number} deadlineMs - Case deadline in epoch milliseconds
  * @returns {Promise<void>}
  */
@@ -110,7 +113,7 @@ async function quiesce(handlers, deadlineMs) {
     const error = handlers.hasError();
     if (error) throw error;
     const before = handlers.arrivals();
-    await new Promise((resolve) => setImmediate(resolve));
+    await handlers.drain();
     if (handlers.arrivals() === before && handlers.settled()) return;
   }
 }
@@ -128,11 +131,12 @@ async function quiesce(handlers, deadlineMs) {
  *
  * @param {{ inputs: Record<string, any>[], expects: (Record<string, any> | undefined)[] }} sequence
  * @param {{
- *   send: (stepInputs: Record<string, any>) => void,
+ *   send: (stepInputs: Record<string, any>) => void | Promise<void>,
  *   received: () => Record<string, any>,
  *   hasError: () => Error | null,
  *   settled: () => boolean,
  *   arrivals: () => number,
+ *   drain: () => Promise<void>,
  *   expect: (ports: string[]) => void,
  *   timeout: number,
  * }} handlers
@@ -154,7 +158,9 @@ export async function runSequence(sequence, handlers) {
     );
     handlers.expect(expectedPorts);
 
-    handlers.send(stepInputs);
+    // Sends await so multi-port steps post in key order — the latch/trigger
+    // convention depends on it
+    await handlers.send(stepInputs);
 
     const remaining = caseDeadline - Date.now();
     if (remaining <= 0) {
@@ -293,6 +299,7 @@ async function executeComponentTestCase(loader, topic, testCase, timeout) {
       hasError: () => pendingError,
       settled: () => /** @type {any} */ (component).load === 0,
       arrivals: () => stepArrivals,
+      drain: () => new Promise((resolve) => setImmediate(resolve)),
       expect: (ports) => {
         pendingError = null;
         stepReceived = {};
@@ -454,6 +461,7 @@ async function executeGraphTestCase(loader, graph, topic, testCase, timeout) {
             /** @type {any} */ (process.component).load === 0,
         ),
       arrivals: () => stepArrivals,
+      drain: () => new Promise((resolve) => setImmediate(resolve)),
       expect: (ports) => {
         pendingError = null;
         stepReceived = {};
