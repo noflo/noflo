@@ -247,18 +247,32 @@ export function evaluatePacket(actualPayload, expectation, portName) {
  * against the data received on each referenced port. All expectations for
  * a port are applied to the same message, per fbp-spec semantics.
  *
+ * An empty expectation list is the silence expectation (work documents #20
+ * update #5, #56): the port must have received no data packet during the
+ * step window. The caller must have awaited network quiescence before
+ * evaluating a step that carries silence expectations — this function only
+ * checks what was recorded.
+ *
  * @param {Record<string, any>} expectStep
  * @param {Record<string, any>} received - Port name → packet data
  */
 export function evaluateExpectStep(expectStep, received) {
   for (const [portName, expectations] of Object.entries(expectStep || {})) {
     const list = Array.isArray(expectations) ? expectations : [expectations];
-    const data = received[portName];
-    if (data === undefined) {
+    const arrived = Object.hasOwn(received, portName);
+    if (list.length === 0) {
+      if (arrived) {
+        throw new Error(
+          `fbp-spec: Expected no packets on port ${portName}, but received ${JSON.stringify(received[portName])}`,
+        );
+      }
+      continue;
+    }
+    if (!arrived) {
       throw new Error(`No data received on port ${portName}`);
     }
     for (const expectation of list) {
-      evaluatePacket(data, expectation, portName);
+      evaluatePacket(received[portName], expectation, portName);
     }
   }
 }

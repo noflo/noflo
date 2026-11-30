@@ -16,6 +16,12 @@
  *   expected port, evaluate, then proceed. This is what makes testing
  *   stateful components possible.
  *
+ *   An empty expectation list (`expect: { port: [] }`) is the silence
+ *   expectation: before evaluating it, the network is awaited into
+ *   quiescence (aggregate load 0 across a macrotask drain turn with no new
+ *   arrivals, bounded by the case deadline) and the port must have received
+ *   no data packets during the step window.
+ *
  *   As in fbp-spec, a data packet arriving on a port named `error` fails
  *   the case, unless the case expects data on that port.
  */
@@ -80,9 +86,45 @@ function normalizeSequence(testCase) {
 }
 
 /**
+ * Await network quiescence before silence assertions (work document #20
+ * update #5, graduated as the declared profile of work document #56): the
+ * network must show aggregate load 0 across a full macrotask drain turn
+ * with no new packet arrivals, so packets already admitted but not yet
+ * delivered — and follow-up activations they would trigger — are observed
+ * before "nothing arrived" is asserted. Bounded by the case deadline:
+ * absence is verified until settle or timeout, whichever comes first.
+ *
+ * @param {{ hasError: () => Error | null, settled: () => boolean, arrivals: () => number }} handlers
+ * @param {number} deadlineMs - Case deadline in epoch milliseconds
+ * @returns {Promise<void>}
+ */
+async function quiesce(handlers, deadlineMs) {
+  for (;;) {
+    const remaining = deadlineMs - Date.now();
+    if (remaining <= 0) return;
+    await waitFor(
+      () => handlers.hasError() !== null || handlers.settled(),
+      remaining,
+      "waiting for the network to settle before silence assertions",
+    );
+    const error = handlers.hasError();
+    if (error) throw error;
+    const before = handlers.arrivals();
+    await new Promise((resolve) => setImmediate(resolve));
+    if (handlers.arrivals() === before && handlers.settled()) return;
+  }
+}
+
+/**
  * Shared per-step execution loop. For each step: send the inputs, wait for
  * the expected data (or a process error) within the case deadline, then
  * evaluate the expectations against the received data.
+ *
+ * A step whose expectation for a port is an empty list asserts silence:
+ * after the step's data expectations are satisfied (or, when the step has
+ * only silence expectations, after the inputs are sent), the network is
+ * awaited into quiescence and the silence ports must have received no data
+ * packets during the step window.
  *
  * @param {{ inputs: Record<string, any>[], expects: (Record<string, any> | undefined)[] }} sequence
  * @param {{
@@ -90,6 +132,7 @@ function normalizeSequence(testCase) {
  *   received: () => Record<string, any>,
  *   hasError: () => Error | null,
  *   settled: () => boolean,
+ *   arrivals: () => number,
  *   expect: (ports: string[]) => void,
  *   timeout: number,
  * }} handlers
@@ -100,6 +143,14 @@ async function runSequence(sequence, handlers) {
     const stepInputs = sequence.inputs[i] || {};
     const expectStep = sequence.expects[i];
     const expectedPorts = Object.keys(expectStep || {});
+    const silencePorts = expectedPorts.filter(
+      (portName) =>
+        Array.isArray(expectStep[portName]) &&
+        expectStep[portName].length === 0,
+    );
+    const dataPorts = expectedPorts.filter(
+      (portName) => !silencePorts.includes(portName),
+    );
     handlers.expect(expectedPorts);
 
     handlers.send(stepInputs);
@@ -111,8 +162,8 @@ async function runSequence(sequence, handlers) {
       );
     }
     const description =
-      expectedPorts.length > 0
-        ? `waiting for data on port(s) ${expectedPorts.join(", ")} (step ${i + 1})`
+      dataPorts.length > 0
+        ? `waiting for data on port(s) ${dataPorts.join(", ")} (step ${i + 1})`
         : `waiting for component to settle (step ${i + 1})`;
 
     // The condition checks pending errors first, so component errors
@@ -120,8 +171,8 @@ async function runSequence(sequence, handlers) {
     await waitFor(
       () =>
         handlers.hasError() !== null ||
-        (expectedPorts.length > 0
-          ? expectedPorts.every((portName) => portName in handlers.received())
+        (dataPorts.length > 0
+          ? dataPorts.every((portName) => portName in handlers.received())
           : handlers.settled()),
       remaining,
       description,
@@ -129,6 +180,9 @@ async function runSequence(sequence, handlers) {
 
     const error = handlers.hasError();
     if (error) throw error;
+    if (silencePorts.length > 0) {
+      await quiesce(handlers, caseDeadline);
+    }
     evaluateExpectStep(expectStep, handlers.received());
   }
 }
@@ -150,6 +204,8 @@ async function executeComponentTestCase(loader, topic, testCase, timeout) {
 
   /** Data received during the current sequence step, per port */
   let stepReceived = /** @type {Record<string, any>} */ ({});
+  /** Data packets observed during the current sequence step, all ports */
+  let stepArrivals = 0;
   /** Set when a component error fires; rejects the pending wait */
   let pendingError = /** @type {Error | null} */ (null);
   /** Ports expected by the current step; guards the `error` port check */
@@ -170,6 +226,7 @@ async function executeComponentTestCase(loader, topic, testCase, timeout) {
       );
       return;
     }
+    stepArrivals += 1;
     stepReceived[portName] = data;
   };
 
@@ -234,9 +291,11 @@ async function executeComponentTestCase(loader, topic, testCase, timeout) {
       received: () => stepReceived,
       hasError: () => pendingError,
       settled: () => /** @type {any} */ (component).load === 0,
+      arrivals: () => stepArrivals,
       expect: (ports) => {
         pendingError = null;
         stepReceived = {};
+        stepArrivals = 0;
         expectedPorts = ports;
       },
     });
@@ -295,6 +354,8 @@ async function executeGraphTestCase(loader, graph, topic, testCase, timeout) {
 
   /** Data received during the current sequence step, per exported port */
   let stepReceived = /** @type {Record<string, any>} */ ({});
+  /** Data packets observed during the current sequence step, all exports */
+  let stepArrivals = 0;
   /** Ports expected by the current step; guards the `error` port check */
   let expectedPorts = /** @type {string[]} */ ([]);
 
@@ -347,6 +408,7 @@ async function executeGraphTestCase(loader, graph, topic, testCase, timeout) {
           );
           return;
         }
+        stepArrivals += 1;
         stepReceived[publicName] = ip.data;
       });
       // Addressable exports carry the fixture-declared port index
@@ -390,9 +452,11 @@ async function executeGraphTestCase(loader, graph, topic, testCase, timeout) {
             !process.component ||
             /** @type {any} */ (process.component).load === 0,
         ),
+      arrivals: () => stepArrivals,
       expect: (ports) => {
         pendingError = null;
         stepReceived = {};
+        stepArrivals = 0;
         expectedPorts = ports;
       },
     });
