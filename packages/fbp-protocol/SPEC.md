@@ -719,8 +719,9 @@ command context (`0x47`) MUST be answered with `0x17` carrying
 `REASON.PAYLOAD_UNSUPPORTED`, and a structurally-invalid IIP insert MUST
 be rejected the same way. Runtime-generated values are in-model by
 construction, so telemetry needs no gate. Example profile: a
-MicroFlo-class engine's value model is `bang, boolean, int, float,
-buffer, bracket` — no strings, objects, or arrays.
+MicroFlo-class engine's value model is `bang, boolean, int, string,
+buffer, bracket` — no floats, objects, or arrays. Bounded string and
+buffer slots are runtime policy, not value-model differences.
 
 **`0x48` CMD_GET_STATUS** — query the current run state: request
 `[0x48]`; the runtime answers on the same opcode with
