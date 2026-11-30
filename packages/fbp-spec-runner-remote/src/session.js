@@ -123,6 +123,10 @@ export async function createSession({
     identity,
     timeoutMs,
   });
+  // The identity doubles as the CRDT client id (the fbp-client pattern),
+  // so graph ops stay attributable across sessions
+  const { toHex } = await import("@reticulum/core");
+  client.clientId = toHex(identity.identityHash);
   return finalizeSession({
     client,
     link,

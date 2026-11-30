@@ -194,6 +194,9 @@ export function registerSuites(state) {
     after(async () => {
       if (session) {
         await session.close();
+        // The transport keeps the event loop alive after the run — the
+        // explicit stop is what lets the inner test process exit
+        await session.rns?.stop?.().catch?.(() => {});
       }
     });
 
@@ -266,7 +269,14 @@ if (invokedDirectly) {
     delete env.NODE_TEST_CONTEXT;
     const child = spawnSync(
       process.execPath,
-      ["--test", "--test-reporter=spec", fileURLToPath(import.meta.url)],
+      [
+        "--test",
+        // The Reticulum transport keeps handles open past the last test;
+        // teardown is best effort, so force the exit once the run completes
+        "--test-force-exit",
+        "--test-reporter=spec",
+        fileURLToPath(import.meta.url),
+      ],
       {
         stdio: "inherit",
         env,
