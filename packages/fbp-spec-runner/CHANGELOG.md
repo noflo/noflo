@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.0.0-alpha.15] - 2026-11-30
 ### Added
 - The backend modules are published as package export subpaths (`./compiler`, `./network`, `./assertions`, `./loader`, `./fixture`), matching the JSR export map: alternate execution backends build on the shared suite core without deep-importing `src/` (work document #56, consumed by `@noflo/fbp-spec-runner-remote`)
 ### Fixed

@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [2.0.0-alpha.15] - 2026-11-30
 ### Added
 - Client stream control on `ExecutionClient`: `openStream({planeId, port})` sends `0x49 CMD_STREAM_OPEN` and `closeStream({planeId, port})` sends `0x4A CMD_STREAM_EOT` — the port stays connected across many `0x47` packets until the matching EOT (work documents #40, #45). The remote fbp-spec runner holds case input ports open with these so an ephemeral plane's network does not reach boundary EOT between sequenced steps
 

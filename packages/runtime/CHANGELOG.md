@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.0.0-alpha.15] - 2026-11-30
 ### Fixed
 - Exported outports with no attached edge are now observed at the graph boundary: `NetworkHost` attaches a boundary socket to each unattached outport export when it builds a network, so a boundary emission surfaces as a `0x01 DATA` flowtrace event with a nil target (the SPEC §7 envelope case) instead of vanishing by the engine's unattached-send contract. Ports that already feed an internal edge keep their engine semantics untouched — their packets were already observable through the edge, and a second socket would engage the fan-out contract. This is what makes case outputs observable by telemetry subscribers, the remote fbp-spec runner's output path (work document #56), and it matches the 1.x runtimes' consumer-attached semantics
 ### Removed

@@ -1,6 +1,6 @@
 {
   "name": "@noflo/fbp-spec-runner-remote",
-  "version": "2.0.0-alpha.14",
+  "version": "2.0.0-alpha.15",
   "license": "EUPL-1.2",
   "exports": {
     ".": "./src/cli.js",
@@ -8,6 +8,11 @@
     "./driver": "./src/driver.js"
   },
   "publish": {
-    "include": ["src/", "package.json", "jsr.json", "CHANGELOG.md"]
+    "include": [
+      "src/",
+      "package.json",
+      "jsr.json",
+      "CHANGELOG.md"
+    ]
   }
 }

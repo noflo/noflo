@@ -1,6 +1,6 @@
 {
   "name": "@noflo/fbp",
-  "version": "2.0.0-alpha.14",
+  "version": "2.0.0-alpha.15",
   "license": "EUPL-1.2",
   "exports": {
     ".": "./src/index.js"

@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-alpha.15] - 2026-11-30
+
 ## [2.0.0-alpha.14] - 2026-11-24
 ### Added
 - `Network#sendBoundaryPacket({ to, data, metadata? })`: one transient boundary packet into a process inport — attach, send, sender-side disconnect — without changing the graph: no IIP in the graph, nothing in the restart replay queue, no connection left behind. The injection lever for runtimes receiving single packets from the wire, where thousands of invocations must leave no residue

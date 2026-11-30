@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.0.0-alpha.15] - 2026-11-30
+
 ## [2.0.0-alpha.14] - 2026-11-24
 ### Changed
 - The `@reticulum/core` dependency was bumped to reticulum-js 0.10.0 (RNS 1.6.1 wire parity: network stamps, announce-stamp validation, link MTU discovery); codec behavior is unchanged, no frame-shape impact
