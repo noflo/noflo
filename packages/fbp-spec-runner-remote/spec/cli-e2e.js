@@ -28,6 +28,18 @@ import { Identity, Reticulum } from "@reticulum/core";
 import { TransportCore } from "@reticulum/core/src/transport/transport.js";
 import { TCPServerInterface, useNodeStamper } from "@reticulum/node";
 
+// The CLI spawn tests are meaningful on Node only: Bun's node:test shim
+// rejects the re-exec'd runner's describe calls in ordinary processes,
+// and Deno type-checks the spawned graph (the CLI imports the shared
+// suite core, which imports @noflo/noflo — the JSDoc-imprecise sources
+// scheduled for the type-surface audit). The library specs cover the
+// session/driver semantics on Deno and Bun; the Node CI job owns the
+// end-to-end (the in-process runner's CLI spec skips for the same
+// reasons).
+const isBun = /bun(\.exe)?$/.test(process.execPath);
+const isDeno = typeof Deno !== "undefined";
+const skipSpawn = isBun || isDeno;
+
 // reticulum-js 0.10.0 emits RNS 1.6.1 announce/path-request stamps by
 // default; a value-25.0 destination stamp mines for ~90 s even on the fast
 // node:crypto engine, which would blow the suite's timeout. Peers accept
@@ -184,7 +196,9 @@ const FAILING_SUITES = [
   },
 ];
 
-describe("fbp-spec-runner-remote end-to-end over a live runtime", () => {
+describe("fbp-spec-runner-remote end-to-end over a live runtime", {
+  skip: skipSpawn,
+}, () => {
   /** @type {any} */
   let binding = null;
   /** @type {any} */
