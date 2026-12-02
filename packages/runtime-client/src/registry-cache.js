@@ -15,6 +15,8 @@
 /* @ts-self-types="./registry-cache.d.ts" */
 
 import {
+  batchNames,
+  DEFAULT_MDU,
   decodeCompDetailRes,
   decodeCompManifest,
   decodeCompUpToDate,
@@ -42,6 +44,9 @@ export class RegistryCache {
   /** @type {(payload: Uint8Array) => Promise<Uint8Array>} */
   #requestReply;
 
+  /** @type {(() => number)|undefined} */
+  #mdu;
+
   /** @type {RegistryCatalog} */
   #catalog = {};
 
@@ -51,9 +56,11 @@ export class RegistryCache {
   /**
    * @param {Object} deps
    * @param {(payload: Uint8Array) => Promise<Uint8Array>} deps.requestReply - Send and await the next inbound frame
+   * @param {(() => number)} [deps.mdu] - The peer link's MDU (work document #57); defaults to the protocol floor
    */
-  constructor({ requestReply }) {
+  constructor({ requestReply, mdu }) {
     this.#requestReply = requestReply;
+    this.#mdu = mdu;
   }
 
   /**
@@ -120,9 +127,13 @@ export class RegistryCache {
     }
     this.#catalog = fresh;
 
-    if (needDetails.length > 0) {
+    // One request per MDU-sized batch (work document #57): both the
+    // request and its reply stay within one packet regardless of catalog
+    // size — LoRa-class links never negotiate a larger MTU.
+    const budget = this.#mdu?.() ?? DEFAULT_MDU;
+    for (const batch of batchNames(needDetails, budget)) {
       const details = decodeCompDetailRes(
-        await this.#requestReply(encodeCompDetailReq(needDetails)),
+        await this.#requestReply(encodeCompDetailReq(batch)),
       );
       for (const [name, signature] of Object.entries(
         details.components ?? {},

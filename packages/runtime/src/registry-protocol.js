@@ -20,6 +20,7 @@
 /* @ts-self-types="./registry-protocol.d.ts" */
 
 import {
+  CAPABILITY,
   CMD_COMP_DETAIL_REQ,
   CMD_COMP_INSTALL_REQ,
   CMD_COMP_SOURCE,
@@ -29,6 +30,8 @@ import {
   encodeCompManifest,
   encodeCompSourceRes,
   encodeCompUpToDate,
+  encodeOpRejected,
+  REASON,
   registryHash,
   sigHash,
 } from "@noflo/fbp-protocol";
@@ -125,9 +128,12 @@ export class RegistryProtocol {
         server.send(encodeCompUpToDate(), context);
         return;
       }
-      server.send(
+      // Over-MDU manifests ride the 0x33 carriage (work document #57):
+      // the client fetches the full frame bytes and decodes them unchanged.
+      server.sendCarried(
         encodeCompManifest(this.state.hash, this.state.entries),
         context,
+        CAPABILITY.COMPONENT_READ,
       );
     });
 
@@ -142,7 +148,13 @@ export class RegistryProtocol {
           components[name] = detail;
         }
       }
-      server.send(encodeCompDetailRes(components), context);
+      // The client batches requests to the peer MDU, so replies fit by
+      // construction; the carriage covers the single-giant-component edge.
+      server.sendCarried(
+        encodeCompDetailRes(components),
+        context,
+        CAPABILITY.COMPONENT_READ,
+      );
     });
 
     server.registerHandler(CMD_COMP_WRITE, async (decoded, context) => {
@@ -150,7 +162,44 @@ export class RegistryProtocol {
         unsupported(server, "writeSource", decoded, context);
         return;
       }
-      await this.catalog.writeSource(decoded.componentName, decoded.source);
+      // The upload-reference form resolves against the sending link's
+      // buffered uploads (work document #57); an inline form writes as-is.
+      // Rejections are always deliverable — plain send, never carriage —
+      // and carry the spec's { reason, message } detail form.
+      let source = decoded.source;
+      if (source === undefined) {
+        if (!server.resolveUpload || !decoded.rnsToken) {
+          server.send(
+            encodeOpRejected({
+              rejectedCmd: CMD_COMP_WRITE,
+              planeId: null,
+              detail: {
+                reason: REASON.PAYLOAD_UNSUPPORTED,
+                message: "source upload reference cannot be resolved",
+              },
+            }),
+            context,
+          );
+          return;
+        }
+        const bytes = server.resolveUpload(decoded.rnsToken, context);
+        if (!bytes) {
+          server.send(
+            encodeOpRejected({
+              rejectedCmd: CMD_COMP_WRITE,
+              planeId: null,
+              detail: {
+                reason: REASON.PAYLOAD_UNSUPPORTED,
+                message: "source upload not found or already consumed",
+              },
+            }),
+            context,
+          );
+          return;
+        }
+        source = new TextDecoder().decode(bytes);
+      }
+      await this.catalog.writeSource(decoded.componentName, source);
       // The signature is orthogonal to source, but a write can add a
       // component the catalog did not list before — re-derive state.
       await this.refresh();
@@ -165,10 +214,27 @@ export class RegistryProtocol {
         return;
       }
       const source = await this.catalog.readSource(decoded.componentName);
-      server.send(
-        encodeCompSourceRes(decoded.componentName, source ?? null),
-        context,
-      );
+      if (source === null || source === undefined) {
+        server.send(encodeCompSourceRes(decoded.componentName, null), context);
+        return;
+      }
+      // Sources over the peer MDU ride the upload path in reverse
+      // (work document #57): the bytes serve content-addressed and the
+      // reply carries the token form, fetch-gated by COMPONENT_READ.
+      const inline = encodeCompSourceRes(decoded.componentName, source);
+      if (server.carriage && !server.carriage.fits(inline, context)) {
+        const token = await server.carriage.serve(
+          new TextEncoder().encode(source),
+          context,
+          CAPABILITY.COMPONENT_READ,
+        );
+        server.send(
+          encodeCompSourceRes(decoded.componentName, { rns: token }),
+          context,
+        );
+        return;
+      }
+      server.send(inline, context);
     });
 
     server.registerHandler(CMD_COMP_INSTALL_REQ, async (decoded, context) => {

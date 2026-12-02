@@ -43,6 +43,7 @@ import {
   capabilitiesMask,
   decodeFrame,
   encodeAuthResponse,
+  encodeFrameRef,
   encodeOpRejected,
   LIMITATION,
   PROTOCOL_VERSION,
@@ -144,6 +145,12 @@ export class RuntimeServer extends EventTarget {
    *   a frame to every authorized client context except the given one, if
    *   any — used to converge operation logs without echoing an operation
    *   back to its origin.
+   * @param {object} [options.carriage] The oversized-frame carriage seam
+   *   (work document #57): `{ fits, serve }` — see the `carriage` field.
+   *   The Reticulum binding provides it at wire-up.
+   * @param {(token: string, context: any) => Uint8Array|null} [options.resolveUpload] Upload
+   *   resolution (work document #57): resolves a frame's `{"rns": token}`
+   *   reference to the single-use buffered bytes pushed over that link.
    * @param {number} [options.maxFrameSize] The largest inbound frame the
    *   core will decode, in bytes. The Reticulum binding is bounded by the
    *   link MTU, but the core is transport-neutral: an embedder feeding
@@ -182,6 +189,29 @@ export class RuntimeServer extends EventTarget {
     this.send = options.send ?? (() => {});
     /** @type {(bytes: Uint8Array, exceptContext?: any) => void} */
     this.broadcast = options.broadcast ?? (() => {});
+    /**
+     * The carriage seam (work document #57): the transport binding
+     * provides it at wire-up. `fits` decides whether an encoded frame fits
+     * one packet on the peer link; `serve` stores the bytes
+     * content-addressed and returns the token the `0x33` carrier carries,
+     * gated per command capability at fetch time. Absent, every frame
+     * sends directly — the transport-neutral default.
+     *
+     * @type {{
+     *   fits: (bytes: Uint8Array, context: any) => boolean,
+     *   serve: (bytes: Uint8Array, context: any, capability: number) => Promise<string>,
+     * }|null}
+     */
+    this.carriage = options.carriage ?? null;
+    /**
+     * Upload resolution (work document #57): the transport binding
+     * provides it at wire-up — resolves a frame's `{"rns": token}`
+     * reference to the single-use buffered bytes pushed over that link.
+     * Absent, token-form payloads are rejected as unsupported.
+     *
+     * @type {((token: string, context: any) => Uint8Array|null)|null}
+     */
+    this.resolveUpload = options.resolveUpload ?? null;
     this.maxFrameSize = options.maxFrameSize ?? 1048576;
     /** @type {Map<number, (decoded: any, context: any) => any>} */
     this.handlers = new Map();
@@ -201,6 +231,27 @@ export class RuntimeServer extends EventTarget {
    */
   registerHandler(opcode, handler) {
     this.handlers.set(opcode, handler);
+  }
+
+  /**
+   * Send one frame to one client context, or — when the encoded frame
+   * exceeds the peer link's MDU and the transport provides the carriage —
+   * serve the bytes content-addressed and send the small `0x33` carrier
+   * instead (work document #57). The fetch is capability-gated per the
+   * named command-family capability.
+   *
+   * @param {Uint8Array} bytes
+   * @param {any} context
+   * @param {number} capability Capability bit gating every carriage fetch.
+   * @returns {Promise<void>}
+   */
+  async sendCarried(bytes, context, capability) {
+    if (!this.carriage || this.carriage.fits(bytes, context)) {
+      this.send(bytes, context);
+      return;
+    }
+    const token = await this.carriage.serve(bytes, context, capability);
+    this.send(encodeFrameRef(token), context);
   }
 
   /**

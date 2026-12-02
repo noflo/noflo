@@ -22,6 +22,7 @@
 /* @ts-self-types="./execution-protocol.d.ts" */
 
 import {
+  CAPABILITY,
   CMD_BREAKPOINT_CLEAR,
   CMD_BREAKPOINT_SET,
   CMD_GET_STATUS,
@@ -44,6 +45,7 @@ import {
   RUN_STATE,
 } from "@noflo/fbp-protocol";
 import { IP } from "@noflo/noflo";
+import { MsgPack } from "@reticulum/core";
 import { checkPacketGuard } from "./guards.js";
 
 /**
@@ -160,6 +162,34 @@ export class ExecutionProtocol {
       this.#engineGap("per-process disable", decoded, context);
     });
     server.registerHandler(CMD_PACKET_SEND, (decoded, context) => {
+      // The upload-reference form (work document #57) resolves against
+      // the sending link's buffered uploads; unresolved references are
+      // rejected, never silently dropped.
+      let payload = decoded.payload;
+      if (
+        payload &&
+        typeof payload === "object" &&
+        !Array.isArray(payload) &&
+        Object.keys(payload).length === 1 &&
+        typeof payload.rns === "string"
+      ) {
+        const bytes = server.resolveUpload?.(payload.rns, context);
+        if (!bytes) {
+          server.send(
+            encodeOpRejected({
+              rejectedCmd: CMD_PACKET_SEND,
+              planeId: decoded.planeId ?? null,
+              detail: {
+                reason: REASON.PAYLOAD_UNSUPPORTED,
+                message: "payload upload not found or already consumed",
+              },
+            }),
+            context,
+          );
+          return;
+        }
+        payload = MsgPack.decode(bytes);
+      }
       this.#withStreamTarget(
         server,
         context,
@@ -174,7 +204,7 @@ export class ExecutionProtocol {
             component: this.#targetComponent(decoded.planeId, target),
             port: target.port,
             isInport: true,
-            value: decoded.payload,
+            value: payload,
           });
           if (guardVerdict.checked && !guardVerdict.ok) {
             this.onGuardViolation?.({
@@ -191,7 +221,7 @@ export class ExecutionProtocol {
             // flows through the driver socket — the port stays connected,
             // back pressure respected, until the client sends EOT
             driver
-              .then((socket) => socket.post(new IP("data", decoded.payload)))
+              .then((socket) => socket.post(new IP("data", payload)))
               .catch((/** @type {any} */ err) => {
                 server.send(
                   encodeOpRejected({
@@ -213,7 +243,7 @@ export class ExecutionProtocol {
             // path is wrong here — a runtime used as a remote subgraph
             // receives thousands of these, and each must not grow the
             // graph, the convergence stream, or the restart replay queue
-            .sendBoundaryPacket({ to: target, data: decoded.payload })
+            .sendBoundaryPacket({ to: target, data: payload })
             .catch((/** @type {any} */ err) => {
               server.send(
                 encodeOpRejected({
@@ -374,7 +404,12 @@ export class ExecutionProtocol {
       const epoch = this.graphProtocol
         ? await this.graphProtocol.epoch()
         : (this.host.graph?.name ?? "main");
-      server.send(encodeProcessList(epoch, entries), context);
+      // Over-MDU listings ride the 0x33 carriage (work document #57).
+      server.sendCarried(
+        encodeProcessList(epoch, entries),
+        context,
+        CAPABILITY.GRAPH_READ,
+      );
     });
     server.addEventListener("planedrop", (/** @type {any} */ event) => {
       const planeHost = this.#planeHosts.get(event.detail.planeId);

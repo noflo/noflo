@@ -34,6 +34,7 @@ import {
   CMD_CRDT_UP_TO_DATE,
   CMD_CRDT_UPDATE,
   CMD_FLOWTRACE_CHUNK,
+  CMD_FRAME_REF,
   CMD_GET_STATUS,
   CMD_HWM_SET,
   CMD_OP_REJECTED,
@@ -69,6 +70,7 @@ import {
   encodeCrdtUpdate,
   encodeCrdtUpToDate,
   encodeFlowtraceChunk,
+  encodeFrameRef,
   encodeHwmSet,
   encodeLxmTelemetry,
   encodeProcessCtrl,
@@ -132,11 +134,21 @@ const frameEncoders = {
       ? encodeSchemaWrite(decoded.digest, decoded.ref)
       : encodeSchemaWrite(decoded.digest, decoded.body),
   [CMD_COMP_WRITE]: (decoded) =>
-    encodeCompWrite(decoded.componentName, decoded.source),
+    encodeCompWrite(
+      decoded.componentName,
+      decoded.rnsToken !== undefined
+        ? { rns: decoded.rnsToken }
+        : decoded.source,
+    ),
   [CMD_COMP_SOURCE]: (decoded) =>
-    decoded.source !== undefined
-      ? protocol.encodeCompSourceRes(decoded.componentName, decoded.source)
-      : protocol.encodeCompSourceReq(decoded.componentName),
+    decoded.rnsToken !== undefined
+      ? protocol.encodeCompSourceRes(decoded.componentName, {
+          rns: decoded.rnsToken,
+        })
+      : decoded.source !== undefined || decoded.source === null
+        ? protocol.encodeCompSourceRes(decoded.componentName, decoded.source)
+        : protocol.encodeCompSourceReq(decoded.componentName),
+  [CMD_FRAME_REF]: (decoded) => encodeFrameRef(decoded.token),
   [CMD_PACKET_SEND]: (decoded) => protocol.encodePacketSend(decoded),
   [CMD_STREAM_OPEN]: (decoded) => protocol.encodeStreamOpen(decoded),
   [CMD_STREAM_EOT]: (decoded) => protocol.encodeStreamEot(decoded),

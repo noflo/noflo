@@ -168,6 +168,16 @@
       },
       "x-capability": "TELEMETRY_READ (0x08)"
     },
+  "cmd/0x33": {
+   "description": "Runtime \u2192 client: carrier for a reply frame whose encoded size exceeds the peer link MDU. The frame bytes ride a content-addressed Reticulum Resource; the client fetches them with link.request(token) and consumes them at the carrier's arrival position, so request/response pairing and ordering are preserved (work document #57).",
+   "publish": {
+    "operationId": "frameRef",
+    "message": {
+     "$ref": "#/components/messages/frameRef"
+    }
+   },
+   "x-capability": "Per referenced command family \u2014 every fetch re-consults the requester's capability decision"
+  },
     "cmd/0x40": {
       "description": "Client → runtime: run control (noflo/noflo-ui #243). Pausing stops the processing of queued events — in-flight packets complete and further packets keep buffering under the runtime's backpressure policy. Step processes exactly one queued event and remains paused. Run-state changes are announced on the telemetry stream as `0x05 PAUSED` / `0x06 RESUMED` lifecycle events.",
       "subscribe": {
@@ -671,10 +681,6 @@
             {
               "type": ["integer", "string", "null"],
               "description": "plane_id — nil addresses the main graph; a client-minted id opens an ephemeral plane"
-            },
-            {
-              "type": ["integer", "string"],
-              "description": "epoch_id"
             },
             {
               "type": ["integer", "string"],
@@ -1541,7 +1547,40 @@
         "x-msgpack-hex": "96cf00000192cc091400ce0036ee80c2945728340c9202c091b770726f63657373206572726f723a206d6174682f416464",
         "x-verify": "lxmf"
       },
-      "traceFile": {
+      "frameRef": {
+   "name": "frameRef",
+   "title": "0x33 CMD_FRAME_REF",
+   "summary": "Oversized-frame carriage: reference to a served frame resource.",
+   "description": "One RNS link packet carries at most the link MDU (431 bytes at the 500-byte protocol MTU floor; LoRa-class paths never negotiate larger). A reply over the MDU is served as a Reticulum Resource \u2014 the 0x12 baseline precedent \u2014 and answered with this carrier. The token is addressing and integrity, not authorization: every fetch re-consults the requester's capability decision, gated per referenced command family.",
+   "payload": {
+    "type": "array",
+    "minItems": 2,
+    "maxItems": 2,
+    "items": [
+     {
+      "type": "integer",
+      "const": 51,
+      "description": "CMD_FRAME_REF"
+     },
+     {
+      "type": "string",
+      "description": "rns_resource_token \u2014 hex token of the served frame bytes"
+     }
+    ]
+   },
+   "examples": [
+    {
+     "name": "decoded",
+     "payload": [
+      51,
+      "9f2c7a4e4e4e4e4e4e4e4e4e4e4e4e4e"
+     ]
+    }
+   ],
+   "x-msgpack-hex": "9233d9203966326337613465346534653465346534653465346534653465346534653465",
+   "x-verify": "frame"
+  },
+  "traceFile": {
         "name": "traceFile",
         "title": "Streamable trace file",
         "summary": "Self-contained, append-only flowtrace recording for playback in UI Web Workers.",

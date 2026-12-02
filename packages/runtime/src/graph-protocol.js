@@ -325,7 +325,12 @@ export class GraphProtocol {
               : String(planeId),
         });
       }
-      server.send(encodePlaneListRes(entries), context);
+      // Over-MDU listings ride the 0x33 carriage (work document #57).
+      server.sendCarried(
+        encodePlaneListRes(entries),
+        context,
+        CAPABILITY.GRAPH_READ,
+      );
     });
 
     server.registerHandler(CMD_PLANE_DROP, (decoded, context) => {

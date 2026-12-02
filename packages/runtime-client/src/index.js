@@ -30,6 +30,7 @@ import {
   CMD_PROCESS_CTRL,
   CMD_PROCESS_LIST,
   CMD_RUN_CTRL,
+  DEFAULT_MDU,
   decodeAnnounceAppData,
   decodeAuthResponse,
   decodeCompManifest,
@@ -46,10 +47,19 @@ import {
   encodeCrdtUpdate,
   encodeGetStatus,
   encodePlaneList,
+  fitsMdu,
+  isFrameRef,
   PROTOCOL_VERSION,
+  UPLOAD_PATH,
 } from "@noflo/fbp-protocol";
 import { GraphModel } from "@noflo/graph";
-import { Destination, fromHex, Packet, PacketType } from "@reticulum/core";
+import {
+  Destination,
+  fromHex,
+  MsgPack,
+  Packet,
+  PacketType,
+} from "@reticulum/core";
 import { ExecutionClient } from "./execution.js";
 import { RegistryCache } from "./registry-cache.js";
 import { SchemaCache } from "./schema-cache.js";
@@ -308,6 +318,28 @@ export async function connectRuntime(options) {
  */
 export class RuntimeClient extends EventTarget {
   /**
+   * The serial inbound-processing chain (work document #57): each inbound
+   * frame appends to it when a carrier fetch is outstanding, so a carried
+   * frame settles before later frames process — ordering is the contract.
+   *
+   * @type {Promise<void>}
+   */
+  #ingestChain = Promise.resolve();
+
+  /**
+   * Queue depth of the ingest chain: incremented synchronously on every
+   * append (carriers always; plain frames while any fetch is outstanding),
+   * decremented when that append completes. The synchronous fast path
+   * applies only at depth zero — a plain frame must never overtake a
+   * queued carrier's fetch, which is exactly the mispairing a boolean
+   * flag caused (each append's finally cleared it while later appends
+   * were still queued).
+   *
+   * @type {number}
+   */
+  #ingestDepth = 0;
+
+  /**
    * @param {Object} options
    * @param {import("@reticulum/core").Link} options.link - The established protocol link
    * @param {{ protocolVersion: number, capabilityMask: number }} options.auth - The decoded auth response
@@ -342,14 +374,40 @@ export class RuntimeClient extends EventTarget {
     /** @type {(op: any) => void} Applied for each remote `0x14` op */
     this.onGraphOp = () => {};
 
-    /** @type {Uint8Array[]} */
+    /** @type {Uint8Array[]} Frames awaiting a waiter, in arrival order. */
     this.pending = [];
     /** @type {Array<(value: any) => void>} */
     this.waiters = [];
 
     /**
+     * The peer link's usable packet payload. A link exposes its live MDU
+     * (negotiated up from the 500-byte protocol floor when the path
+     * allows); without one, the protocol floor is the honest answer.
+     *
+     * @returns {number}
+     */
+    this.peerMdu = () => this.link?.mdu ?? DEFAULT_MDU;
+
+    /**
+     * Push bytes to the runtime's upload path and return the
+     * content-addressed token (work document #57): the over-MDU carriage
+     * for `0x25` sources, `0x2a` schema bodies, and `0x47` payloads.
+     *
+     * @type {(bytes: Uint8Array) => Promise<string>}
+     */
+    this.upload = async (bytes) => {
+      const response = await this.link.request(UPLOAD_PATH, bytes);
+      const { token } = MsgPack.decode(response);
+      if (typeof token !== "string" || token.length === 0) {
+        throw new Error("upload reply carried no token");
+      }
+      return token;
+    };
+
+    /**
      * The Two-Step Cache registry client (work document #29 phase 3):
-     * local-hash sync, sig-hash-keyed detail caching.
+     * local-hash sync, sig-hash-keyed detail caching. Detail requests
+     * batch to the peer MDU (work document #57).
      *
      * @type {RegistryCache}
      */
@@ -359,11 +417,14 @@ export class RuntimeClient extends EventTarget {
         await this.send(payload);
         return reply;
       },
+      mdu: this.peerMdu,
     });
 
     /**
      * The client-side schema store (work document #37 phase 2): bodies
      * fetched over `0x28`/`0x29`, digest-verified, closure-complete.
+     * Requests batch to the peer MDU; resource-form entries fetch through
+     * the same link (work document #57).
      *
      * @type {SchemaCache}
      */
@@ -373,6 +434,8 @@ export class RuntimeClient extends EventTarget {
         await this.send(payload);
         return reply;
       },
+      mdu: this.peerMdu,
+      resourceFetch: async (token) => await this.fetchResource(token),
     });
 
     /**
@@ -383,81 +446,162 @@ export class RuntimeClient extends EventTarget {
      */
     this.execution = new ExecutionClient({
       send: (payload) => this.send(payload),
+      upload: this.upload,
+      mdu: this.peerMdu,
     });
 
     link.addEventListener("data", (/** @type {any} */ event) => {
       const payload = event.detail.packet.payload;
-      // The protocol package's dispatcher decodes every known frame;
-      // re-emit the client-relevant commands as typed events. The
-      // DecodedFrame union is not discriminable by `cmd`, so the decoded
-      // frame is read untyped here
       let decoded = null;
       try {
         decoded = /** @type {any} */ (decodeFrame(payload));
       } catch {
         // Not a decodable frame; surface as a generic frame event.
       }
-      if (decoded) {
-        switch (decoded.cmd) {
-          case CMD_CRDT_UPDATE:
-            this.dispatchEvent(
-              new CustomEvent("op", {
-                detail: { planeId: decoded.planeId, op: decoded },
-              }),
-            );
-            this.onGraphOp(decoded);
-            break;
-          case CMD_OP_REJECTED:
-            this.dispatchEvent(
-              new CustomEvent("oprejected", {
-                detail: {
-                  rejectedCmd: decoded.rejectedCmd,
-                  planeId: decoded.planeId,
-                  detail: decoded.detail,
-                },
-              }),
-            );
-            break;
-          case CMD_PROCESS_LIST:
-            this.dispatchEvent(
-              new CustomEvent("processlist", {
-                detail: { epochId: decoded.epochId, entries: decoded.entries },
-              }),
-            );
-            break;
-          case CMD_FLOWTRACE_CHUNK:
-            this.dispatchEvent(
-              new CustomEvent("telemetry", { detail: decoded }),
-            );
-            break;
-          case CMD_RUN_CTRL:
-          case CMD_BREAKPOINT_SET:
-          case CMD_BREAKPOINT_CLEAR:
-          case CMD_PROCESS_CTRL:
-          case CMD_HWM_SET:
-          case CMD_PACKET_SEND:
-            this.dispatchEvent(
-              new CustomEvent("execution", { detail: decoded }),
-            );
-            break;
-        }
+      if (this.#ingestDepth > 0 || (decoded && isFrameRef(decoded))) {
+        // Queue behind the in-flight work — ordering is the contract
+        // (work document #57). Carriers always queue (their fetch is
+        // asynchronous); plain frames queue whenever anything is already
+        // in flight, so a mid-fetch arrival cannot overtake the queue.
+        this.#ingestDepth += 1;
+        this.#ingestChain = this.#ingestChain
+          .then(() => this.#processInbound(payload))
+          .catch(() => {})
+          .finally(() => {
+            this.#ingestDepth -= 1;
+          });
+        return;
       }
-      this.dispatchEvent(new CustomEvent("frame", { detail: { payload } }));
-      // Reply queue: each frame goes to exactly one waiter, in arrival
-      // order — concurrent requesters (the UI surface's parallel graph
-      // and registry syncs) each get the reply addressed to them
-      const waiter = this.waiters.shift();
-      if (waiter) {
-        waiter(payload);
-      } else {
-        // No waiter armed: buffer the frame for a later `nextFrame()`.
-        // Bounded so an unread stream cannot grow without limit
-        this.pending.push(payload);
-        if (this.pending.length > 256) {
-          this.pending.shift();
-        }
-      }
+      // Fast path at depth zero: synchronous dispatch and queueing —
+      // consumers that deliver and assert in the same tick keep their
+      // semantics.
+      this.#dispatchAndQueue(payload, decoded);
     });
+  }
+
+  /**
+   * Process one inbound frame asynchronously: resolve a `0x33` carrier to
+   * its carried bytes first, then dispatch (work document #57).
+   *
+   * @param {Uint8Array} payload
+   * @returns {Promise<void>}
+   */
+  async #processInbound(payload) {
+    // Unwrap carriers, bounded: a hostile or broken runtime could nest a
+    // carrier inside a carried frame — an unbounded loop would hang the
+    // ingest chain on its own bytes.
+    for (let depth = 0; depth < 8; depth += 1) {
+      let decoded = null;
+      try {
+        decoded = /** @type {any} */ (decodeFrame(payload));
+      } catch {
+        // Not a decodable frame; surface as a generic frame event.
+      }
+      if (!decoded || !isFrameRef(decoded)) {
+        this.#dispatchAndQueue(payload, decoded);
+        return;
+      }
+      try {
+        payload = await this.fetchResource(decoded.token);
+      } catch (error) {
+        // A failed fetch breaks the carried frame's delivery: surface it
+        // and keep the chain alive. Armed waiters settle via their own
+        // timeouts.
+        this.dispatchEvent(
+          new CustomEvent("frameerror", {
+            detail: { token: decoded.token, error },
+          }),
+        );
+        return;
+      }
+    }
+    // The depth bound hit: the carriage never terminates — surface the
+    // last carrier as a frame error rather than dispatching raw carrier
+    // bytes into the FIFO, where no consumer could decode them.
+    let stuck = null;
+    try {
+      stuck = decodeFrame(payload);
+    } catch {
+      // unreachable in practice: the loop exited with a decodable carrier
+    }
+    this.dispatchEvent(
+      new CustomEvent("frameerror", {
+        detail: {
+          token: /** @type {any} */ (stuck)?.token ?? "unknown",
+          error: new Error(
+            "nested 0x33 carriage exceeded the unwrapping bound",
+          ),
+        },
+      }),
+    );
+  }
+
+  /**
+   * Dispatch one resolved frame: typed events, the generic `frame` event,
+   * and the reply queue. Carriers never reach this — they resolve to the
+   * carried frame first (work document #57).
+   *
+   * @param {Uint8Array} payload
+   * @param {any} decoded The decoded frame, or null when undecodable.
+   * @returns {void}
+   */
+  #dispatchAndQueue(payload, decoded) {
+    if (decoded) {
+      switch (decoded.cmd) {
+        case CMD_CRDT_UPDATE:
+          this.dispatchEvent(
+            new CustomEvent("op", {
+              detail: { planeId: decoded.planeId, op: decoded },
+            }),
+          );
+          this.onGraphOp(decoded);
+          break;
+        case CMD_OP_REJECTED:
+          this.dispatchEvent(
+            new CustomEvent("oprejected", {
+              detail: {
+                rejectedCmd: decoded.rejectedCmd,
+                planeId: decoded.planeId,
+                detail: decoded.detail,
+              },
+            }),
+          );
+          break;
+        case CMD_PROCESS_LIST:
+          this.dispatchEvent(
+            new CustomEvent("processlist", {
+              detail: { epochId: decoded.epochId, entries: decoded.entries },
+            }),
+          );
+          break;
+        case CMD_FLOWTRACE_CHUNK:
+          this.dispatchEvent(new CustomEvent("telemetry", { detail: decoded }));
+          break;
+        case CMD_RUN_CTRL:
+        case CMD_BREAKPOINT_SET:
+        case CMD_BREAKPOINT_CLEAR:
+        case CMD_PROCESS_CTRL:
+        case CMD_HWM_SET:
+        case CMD_PACKET_SEND:
+          this.dispatchEvent(new CustomEvent("execution", { detail: decoded }));
+          break;
+      }
+    }
+    this.dispatchEvent(new CustomEvent("frame", { detail: { payload } }));
+    // Reply queue: each frame goes to exactly one waiter, in arrival
+    // order — concurrent requesters (the UI surface's parallel graph
+    // and registry syncs) each get the reply addressed to them.
+    const waiter = this.waiters.shift();
+    if (waiter) {
+      waiter(payload);
+    } else {
+      // No waiter armed: buffer the frame for a later `nextFrame()`.
+      // Bounded so an unread stream cannot grow without limit
+      this.pending.push(payload);
+      if (this.pending.length > 256) {
+        this.pending.shift();
+      }
+    }
   }
 
   /**
@@ -481,7 +625,10 @@ export class RuntimeClient extends EventTarget {
    * Take the next inbound frame payload: a FIFO reply queue where each
    * frame is delivered to exactly one waiter, in arrival order. Frames
    * that arrived while no waiter was armed are served from the buffer.
-   * The returned promise carries a `cancel()` — an abandoned waiter (the
+   * `0x33` carriers are transparent without special handling here: the
+   * inbound chain resolves them to the carried frame before queueing, so
+   * every payload this returns is a plain frame (work document #57). The
+   * returned promise carries a `cancel()` — an abandoned waiter (the
    * sync loop re-arms per frame) must never reject into the void after
    * its consumer left.
    *
@@ -523,6 +670,23 @@ export class RuntimeClient extends EventTarget {
       }
     };
     return promise;
+  }
+
+  /**
+   * Fetch one carried frame (or baseline, or resource-form body) from the
+   * runtime over the link REQUEST/RESPONSE API: the token names the bytes
+   * content-addressed.
+   *
+   * @param {string} token
+   * @param {number} [timeoutMs]
+   * @returns {Promise<Uint8Array>}
+   */
+  fetchResource(token, timeoutMs) {
+    return this.link.request(
+      token,
+      null,
+      timeoutMs ? { timeout: timeoutMs } : {},
+    );
   }
 
   /**
@@ -608,7 +772,10 @@ export class RuntimeClient extends EventTarget {
 
   /**
    * Read a component's source from the runtime (`0x26`): nil when the
-   * runtime holds no source for the component.
+   * runtime holds no source for the component. Sources over the peer
+   * link's MDU arrive as `{"rns": token}` references (work document
+   * #57); the bytes are fetched over the same link and returned as the
+   * source string, so callers never see the carriage.
    *
    * @param {string} componentName - Library-namespaced component name
    * @returns {Promise<{ cmd: number, componentName: string, source: string|null }>}
@@ -616,21 +783,40 @@ export class RuntimeClient extends EventTarget {
   async getSource(componentName) {
     const reply = this.nextFrame();
     await this.send(encodeCompSourceReq(componentName));
-    return decodeCompSourceRes(await reply);
+    const decoded = decodeCompSourceRes(await reply);
+    if (decoded.rnsToken === undefined) {
+      return {
+        cmd: decoded.cmd,
+        componentName: decoded.componentName,
+        source: decoded.source ?? null,
+      };
+    }
+    const bytes = await this.fetchResource(decoded.rnsToken);
+    return {
+      cmd: decoded.cmd,
+      componentName: decoded.componentName,
+      source: new TextDecoder().decode(bytes),
+    };
   }
 
   /**
-   * Write a component's full source to the runtime (`0x25`, atomic):
-   * for sources over 500 bytes callers SHOULD pass a Reticulum Resource
-   * hash instead of the raw string. The registry hash changes; the next
-   * Two-Step sync picks up the new signature.
+   * Write a component's full source to the runtime (`0x25`, atomic).
+   * Sources over the peer link's MDU travel the upload path: the bytes
+   * push content-addressed and the frame carries the `{"rns": token}`
+   * reference form (work document #57). The registry hash changes; the
+   * next Two-Step sync picks up the new signature.
    *
    * @param {string} componentName - Library-namespaced component name
-   * @param {string} source - Full source string or RNS resource hash
+   * @param {string} source - Full source string
    * @returns {Promise<void>}
    */
-  setSource(componentName, source) {
-    return this.send(encodeCompWrite(componentName, source));
+  async setSource(componentName, source) {
+    const inline = encodeCompWrite(componentName, source);
+    if (fitsMdu(inline, this.peerMdu())) {
+      return this.send(inline);
+    }
+    const token = await this.upload(new TextEncoder().encode(source));
+    return this.send(encodeCompWrite(componentName, { rns: token }));
   }
 
   /**

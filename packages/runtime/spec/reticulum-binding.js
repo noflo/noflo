@@ -20,19 +20,24 @@ import {
   decodeAuthResponse,
   decodeCompManifest,
   decodeCrdtStaleEpoch,
+  decodeOpRejected,
   encodeCompSyncReq,
+  encodeCompWrite,
   encodeCrdtSyncReq,
   encodeCrdtUpdate,
   LIMITATION,
   OP_TYPE,
   PROTOCOL_VERSION,
+  REASON,
+  UPLOAD_PATH,
 } from "@noflo/fbp-protocol";
 import { GraphModel } from "@noflo/graph";
 import { ComponentLoader } from "@noflo/noflo";
-import { Identity, LinkStatus, toHex } from "@reticulum/core";
+import { Identity, LinkStatus, MsgPack, toHex } from "@reticulum/core";
 import {
   assembleRuntime,
   DEFAULT_ASPECT,
+  RegistryProtocol,
   ReticulumBinding,
   RuntimeServer,
 } from "../src/index.js";
@@ -598,5 +603,94 @@ describe("assembly", () => {
     );
     assert.ok(served, "an identified reader is served the baseline");
     assert.ok(new TextDecoder().decode(served).includes("node-1"));
+  });
+});
+
+describe("Reticulum binding: the upload path", () => {
+  it("wires resolveUpload so token-form writes resolve end-to-end", async () => {
+    // The production failure mode this guards against: the binding
+    // buffered uploads fine, but never wired server.resolveUpload — every
+    // {"rns": token} frame was rejected after its bytes were accepted.
+    /** @type {{sent: {bytes: Uint8Array, context: any}[]}} */
+    const log = { sent: [] };
+    const serverPolicy = staticPolicy({}, 0);
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: (bytes, context) => log.sent.push({ bytes, context }),
+      capabilities: [
+        "COMPONENT_READ",
+        "COMPONENT_WRITE",
+        "GRAPH_READ",
+        "GRAPH_EDIT",
+      ],
+    });
+    const destination = new FakeDestination();
+    const binding = new ReticulumBinding({
+      server,
+      reticulum: /** @type {any} */ ({}),
+      identity: /** @type {any} */ ({}),
+      nodeName: "solar-runtime",
+      createDestination: async () => destination,
+    });
+    /** @type {string[]} */
+    const written = [];
+    const catalog = {
+      signatures: async () => ({
+        "mylib/Big": { type: "elementary", in: [], out: [] },
+      }),
+      writeSource: async (name, source) => {
+        written.push(`${name}:${source}`);
+      },
+    };
+    new RegistryProtocol({ catalog }).register(server);
+    const source = `// over-MDU source\n// ${"x".repeat(2000)}\n`;
+    await binding.start();
+    // The upload handler is registered on the destination at start
+    const uploadHandler = destination.requestHandlers.get(UPLOAD_PATH);
+    assert.ok(uploadHandler, "the upload path is registered on start");
+
+    // A link whose peer identifies as "aabb" (raw bytes)
+    const destinationWithLink = /** @type {any} */ (destination);
+    let link;
+    destinationWithLink.respondToLinkRequest = async () => {
+      link = new FakeLink();
+      return link;
+    };
+    destination.dispatchEvent(
+      new globalThis.CustomEvent("link_request", {
+        detail: { packet: {}, transport: {} },
+      }),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.ok(link);
+    link.remoteIdentity = { identityHash: Uint8Array.from([0xaa, 0xbb]) };
+    serverPolicy.grant("aabb", ["COMPONENT_READ", "COMPONENT_WRITE"]);
+    await server.authorize(link, "aabb");
+
+    // The client pushes the source bytes over the request channel
+    const bytes = new TextEncoder().encode(source);
+    const reply = await uploadHandler.responseGenerator(
+      UPLOAD_PATH,
+      bytes,
+      null,
+      { identityHash: Uint8Array.from([0xaa, 0xbb]) },
+    );
+    const { token } = MsgPack.decode(/** @type {Uint8Array} */ (reply));
+    assert.match(token, /^[0-9a-f]+$/);
+
+    // The referencing 0x25 frame resolves against the buffered upload
+    link.sent.length = 0;
+    link.receiveData(encodeCompWrite("mylib/Big", { rns: token }));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.deepEqual(written, [`mylib/Big:${source}`]);
+
+    // Single-use: the same token no longer resolves — answered 0x17
+    link.receiveData(encodeCompWrite("mylib/Big", { rns: token }));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    assert.equal(written.length, 1);
+    const rejection = link.sent.find((payload) => payload[1] === 0x17);
+    assert.ok(rejection, "the consumed upload is rejected, never re-run");
+    const decoded = decodeOpRejected(/** @type {Uint8Array} */ (rejection));
+    assert.equal(decoded.detail.reason, REASON.PAYLOAD_UNSUPPORTED);
   });
 });

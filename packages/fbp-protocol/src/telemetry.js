@@ -12,7 +12,11 @@
 /* @ts-self-types="./telemetry.d.ts" */
 
 import { MsgPack } from "@reticulum/core";
-import { CMD_FLOWTRACE_CHUNK, CMD_PUBSUB_SUB } from "./constants.js";
+import {
+  CMD_FLOWTRACE_CHUNK,
+  CMD_PUBSUB_SUB,
+  DEFAULT_MDU,
+} from "./constants.js";
 import { ProtocolError } from "./errors.js";
 
 /**
@@ -181,6 +185,89 @@ export function encodeFlowtraceChunkFromTimestamps({ subId, planeId, events }) {
       payload: event.payload,
     })),
   });
+}
+
+/**
+ * Encode absolute-timestamped events into a sequence of `0x32` chunks, each
+ * within the peer link's MDU: the runtime-side half of MDU-aware telemetry
+ * (work document #57). Events split at chunk boundaries in chronological
+ * order; each chunk carries its own `base_timestamp_ms` (its first event),
+ * so the receiver's existing decoder consumes the sequence unchanged. A
+ * single event whose own chunk would still overflow the budget lands in a
+ * solo chunk — oversized telemetry rides the `0x33` carriage at the send
+ * boundary, the splitter stays purely a size splitter.
+ *
+ * @param {object} chunk
+ * @param {string|number} chunk.subId Subscription the chunks belong to.
+ * @param {number|string|null} [chunk.planeId] The plane the events were recorded on.
+ * @param {TimestampedEvent[]} chunk.events Chronologically ordered events.
+ * @param {number} [chunk.maxBytes] Per-chunk byte budget. Defaults to the protocol MDU floor.
+ * @returns {Uint8Array[]}
+ */
+export function encodeFlowtraceChunksFromTimestamps({
+  subId,
+  planeId,
+  events,
+  maxBytes = DEFAULT_MDU,
+}) {
+  if (!Array.isArray(events) || events.length === 0) {
+    throw new ProtocolError(
+      "a flowtrace chunk needs at least one event",
+      CMD_FLOWTRACE_CHUNK,
+    );
+  }
+  let previous = events[0].timestampMs;
+  for (const event of events) {
+    assertTimestamp(event.timestampMs);
+    if (event.timestampMs < previous) {
+      throw new ProtocolError(
+        "events must arrive in chronological order",
+        CMD_FLOWTRACE_CHUNK,
+      );
+    }
+    previous = event.timestampMs;
+  }
+  /** @type {Uint8Array[]} */
+  const chunks = [];
+  /** @type {TimestampedEvent[]} */
+  let batch = [];
+  const flushBatch = () => {
+    if (batch.length === 0) return;
+    chunks.push(
+      encodeFlowtraceChunkFromTimestamps({
+        subId,
+        planeId,
+        events: batch,
+      }),
+    );
+    batch = [];
+  };
+  for (const event of events) {
+    if (batch.length > 0) {
+      const candidate = encodeFlowtraceChunkFromTimestamps({
+        subId,
+        planeId,
+        events: [...batch, event],
+      });
+      if (candidate.length > maxBytes) {
+        flushBatch();
+      }
+    }
+    batch.push(event);
+    // A solo event already over the budget cannot shrink further
+    if (batch.length === 1) {
+      const solo = encodeFlowtraceChunkFromTimestamps({
+        subId,
+        planeId,
+        events: batch,
+      });
+      if (solo.length > maxBytes) {
+        flushBatch();
+      }
+    }
+  }
+  flushBatch();
+  return chunks;
 }
 
 /**

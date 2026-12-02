@@ -21,6 +21,7 @@
 /* @ts-self-types="./schema-protocol.d.ts" */
 
 import {
+  CAPABILITY,
   CMD_SCHEMA_REQ,
   CMD_SCHEMA_WRITE,
   collectSchemaRefs,
@@ -279,24 +280,104 @@ export class SchemaProtocol {
   register(server) {
     server.registerHandler(CMD_SCHEMA_REQ, (decoded, context) => {
       // Always answer: all-nil is the legitimate no-table answer, silence
-      // never carries semantics
-      const answer = this.table.request(
-        decoded.digests.map((d) => bytesToHex(d)),
-        decoded.bundle,
-      );
+      // never carries semantics. Requested digests always carry an entry
+      // (nil for not held); bundled closure entries join only while the
+      // encoded reply fits the peer MDU (work document #57) — over it, the
+      // responder returns what fits and the client iterates.
+      const requested = decoded.digests.map((d) => bytesToHex(d));
+      const answer = this.table.request(requested, decoded.bundle);
       /** @type {Record<string, Record<string, any>|string|null>} */
       const bodies = {};
-      for (const [digest, entry] of answer) {
-        bodies[digest] = entry?.body ?? entry?.ref ?? null;
+      if (!server.carriage) {
+        // No carriage wired: the plain table answer, synchronous as always.
+        for (const [digest, entry] of answer) {
+          bodies[digest] = entry?.body ?? entry?.ref ?? null;
+        }
+        server.send(encodeSchemaRes(bodies), context);
+        return;
       }
-      server.send(encodeSchemaRes(bodies), context);
+      // Carriage wired: over-MDU bodies resolve to served resource form,
+      // fetch-gated by COMPONENT_READ; a body whose own inline form would
+      // still overflow after serving degrades to nil — degraded service,
+      // never a silenced handler.
+      return (async () => {
+        /**
+         * @param {{ body?: Record<string, any>, ref?: string }|null} entry
+         * @returns {Promise<Record<string, any>|string|null>}
+         */
+        const wireForm = async (entry) => {
+          if (!entry?.body) {
+            return entry?.ref ?? null;
+          }
+          const inline = MsgPack.encode(entry.body);
+          if (server.carriage.fits(inline, context)) {
+            return entry.body;
+          }
+          try {
+            return await server.carriage.serve(
+              inline,
+              context,
+              CAPABILITY.COMPONENT_READ,
+            );
+          } catch {
+            // A serve failure degrades the entry to nil — degraded
+            // service, never a silenced handler (the all-nil rule).
+            return null;
+          }
+        };
+        try {
+          // Requested digests first — always present, whatever it takes
+          for (const digest of requested) {
+            bodies[digest] = await wireForm(answer.get(digest));
+          }
+          // Bundled closure extras join only while the frame stays within
+          // one packet on the peer link
+          for (const [digest, entry] of answer) {
+            if (digest in bodies) continue;
+            const value = await wireForm(entry);
+            const candidate = encodeSchemaRes({ ...bodies, [digest]: value });
+            if (!server.carriage.fits(candidate, context)) {
+              break;
+            }
+            bodies[digest] = value;
+          }
+          // The requested-digest floor may itself exceed one packet (a
+          // huge batch of plain entries does not): ride the 0x33 carriage
+          // whole rather than splitting the answer set.
+          await server.sendCarried(
+            encodeSchemaRes(bodies),
+            context,
+            CAPABILITY.COMPONENT_READ,
+          );
+        } catch {
+          // Carriage failure must never silence the handler (the all-nil
+          // rule): answer the requested digests as not-held inline, which
+          // always fits, and let the client iterate.
+          server.send(
+            encodeSchemaRes(
+              Object.fromEntries(requested.map((digest) => [digest, null])),
+            ),
+            context,
+          );
+        }
+      })();
     });
     server.registerHandler(CMD_SCHEMA_WRITE, async (decoded, context) => {
       try {
-        await this.table.write(decoded.digest, {
-          body: decoded.body,
-          ref: decoded.ref,
-        });
+        // The upload-reference form (work document #57) resolves against
+        // the sending link's buffered uploads: the bytes decode as the
+        // body and store inline, digest-verified like every write.
+        let body = decoded.body;
+        let ref = decoded.ref;
+        if (decoded.uploadToken !== undefined) {
+          const bytes = server.resolveUpload?.(decoded.uploadToken, context);
+          if (!bytes) {
+            throw new Error("schema upload not found or already consumed");
+          }
+          body = MsgPack.decode(bytes);
+          ref = undefined;
+        }
+        await this.table.write(decoded.digest, { body, ref });
       } catch (error) {
         // A rejected write (digest mismatch, store budget exhausted)
         // answers the wire: silence never carries semantics.

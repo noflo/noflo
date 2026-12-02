@@ -232,6 +232,9 @@ re-sync from their own op log instead.
 
 **`0x14` CMD_CRDT_UPDATE** — positional graph operation:
 `[0x14, plane_id, client_id, logical_clock, op_type, entity_id, payload]`.
+The operation's inline payload (metadata maps included) MUST encode within
+the peer link MDU — bulk values travel as packets and streams, never as
+graph metadata; a client proposing an oversized op is answered `0x17`.
 
 **`0x15` CMD_PLANE_DROP** — drop an ephemeral plane:
 `[0x15, plane_id]`. Stops the plane's network if one is running and discards its state
@@ -250,8 +253,9 @@ request `[0x16]`; the runtime answers on the same opcode with
 `[0x16, [[plane_id, kind, parent_plane, node_id, component_name, name], ...]]`.
 Every running graph instance is a plane — the main graph, each subgraph
 instance anchored to its node id, and client-minted ephemera. The
-component name resolves the plane to its catalog definition. Requires
-`GRAPH_READ`.
+component name resolves the plane to its catalog definition. A listing
+over the peer link MDU rides the `0x33` carriage (§7). Requires
+`GRAPH_READ` — the carriage fetch is gated by the same capability.
 
 **`0x17` CMD_OP_REJECTED** — the runtime's explicit "no":
 `[0x17, rejected_cmd, plane_id, detail]`. Permission denials per plane,
@@ -350,10 +354,14 @@ the declared component kind (see below) and is valid with a signature and no
 source — top-down design (#593) means a declared
 signature-without-implementation is valid state, not an error. Clients never
 infer kind from absence of source; an entry whose kind is not in the shared
-vocabulary is a malformed frame.
+vocabulary is a malformed frame. A manifest over the peer link MDU rides the
+`0x33` carriage (§7): the client fetches the full frame bytes and decodes
+them unchanged.
 
 **`0x23` CMD_COMP_DETAIL_REQ** — client requests only unknown definitions:
-`[0x23, ["math/Add"]]`.
+`[0x23, ["math/Add"]]`. The client batches unknown names to the peer MDU —
+one request per batch, one `0x24` reply per request — so the request and its
+reply both stay within one packet regardless of catalog size.
 
 **`0x24` CMD_COMP_DETAIL_RES** — component definitions:
 `[0x24, { "math/Add": { "type": "elementary", "in": [...], "out": [...] } }]`.
@@ -387,15 +395,19 @@ remote clients degrade to the `std` mappings until then, and no
 compatibility semantics beyond the `datatype` floor exist yet.
 
 **`0x25` CMD_COMP_WRITE** — atomic full-source update:
-`[0x25, component_name, source_string_or_rns_hash]`. For sources over 500
-bytes, clients SHOULD pass a Reticulum Resource hash instead of a raw string.
-A source write to a previously stub-only entry implements it while the
+`[0x25, component_name, source_string_or_{"rns": token}]`. Sources over the
+peer link MDU travel the upload path (§7); the frame carries the
+`{"rns": token}` reference form instead of the raw string. A source write to a
+previously stub-only entry implements it while the
 signature stays unchanged — source and signature are orthogonal.
 
 **`0x26` CMD_COMP_SOURCE** — read a component's source from the runtime:
 request `[0x26, component_name]`; the runtime answers on the same opcode with
 `[0x26, component_name, source]` — nil source when the runtime holds none
-(native or hardware components). The read counterpart of `0x25`, serving
+(native or hardware components). Sources over the peer link MDU ride the
+upload path in reverse: the runtime uploads the bytes content-addressed and
+the reply carries the `{"rns": token}` reference form (§7), fetch-gated by
+`COMPONENT_READ`. The read counterpart of `0x25`, serving
 embedded-device source pull and project sync-back.[^ext35] Requires `COMPONENT_READ`.
 
 **`0x27` CMD_COMP_INSTALL_REQ** — dynamic ES module injection via HTTP, npm,
@@ -410,21 +422,27 @@ and the client's project state carry.
 catalog bodies by raw 32-byte SHA-256 digest — digests only, never ids or
 URLs — with a boolean requesting closure-bundled responses (default on):
 each requested digest returns not only its own body but the bodies of its
-transitive `$ref` closure, saving one mesh round trip per hop. Requires
+transitive `$ref` closure, saving one mesh round trip per hop. The client
+batches digests to the peer MDU, one request per batch. Requires
 `COMPONENT_READ`.
 
 **`0x29` CMD_SCHEMA_RES** — schema bodies:
 `[0x29, [[raw_digest, body | resource_hash | nil], …]]`. Each entry is the
-inline MsgPack document, an RNS resource digest for bodies over the
-protocol-stated inline cap (`0x25` source precedent; the cap is
-`SCHEMA_INLINE_LIMIT`, 4096 MsgPack wire bytes — over it, the resource form
-is mandatory), or nil for "not held". Nil is protocol-legitimate absence,
+inline MsgPack document, an RNS resource digest for bodies over the inline
+cap — the cap is the peer link MDU when smaller than the protocol-stated
+`SCHEMA_INLINE_LIMIT` (4096 MsgPack wire bytes): over the effective cap the
+resource form is mandatory, and a runtime serving a body over the peer MDU
+uploads it content-addressed and answers the digest with the resource form,
+fetch-gated by `COMPONENT_READ` (§7) — or nil for "not held" when it cannot
+serve. Nil is protocol-legitimate absence,
 and a runtime without any schema table answers **all-nil rather than
 staying silent** — silence never carries semantics. Bundling is capped
-responder-side at the protocol-stated maximum; over cap, the responder
-returns what fits and the client iterates. Digest verification is
+responder-side at the protocol-stated maximum and sized by the peer MDU:
+the bundle grows only while the encoded reply fits one packet; over cap,
+the responder returns what fits and the client iterates. Digest verification is
 mandatory client-side: every returned body is verified against the digest
-that requested it (bundled entries against their `$id` digest); a
+that requested it (bundled entries against their `$id` digest, resource-fetched
+bodies the same way); a
 mismatch is discarded and treated as absent. Closure completeness is
 client-checked — a fetched root is usable only when every `$ref` digest
 in its body, and transitively in the bundle, is present locally; missing
@@ -501,6 +519,47 @@ black-box flight recorder. Explicit start/stop/reset/dump commands of 1.x
 are replaced by pub/sub subscriptions with client-requested flush intervals;
 "dump" is the streamable trace file format (§10).
 
+**Frame carriage (0x33, protocol-wide).** One RNS link packet carries at
+most the link MDU — 431 bytes at the 500-byte protocol MTU floor, and
+LoRa-class paths never negotiate larger, so every frame family MUST be
+correct at that floor; a negotiated larger MTU is an optimization, never a
+requirement. Every frame declares its carriage strategy:
+
+1. **Inline by construction** — the frame is small regardless of state
+   (control frames, acks, rejections). Encoders SHOULD assert the peer MDU
+   so an accidental oversized inline frame fails at construction, not at
+   `link.send()` rejection.
+2. **Client-batched** — request frames whose size scales with client state
+   (`0x23` detail requests, `0x28` schema requests) are sent in batches,
+   each within the peer MDU; one reply per batch.
+3. **Resource-carried** — a runtime reply whose encoded size exceeds the
+   peer MDU is served as a content-addressed Reticulum Resource (the `0x12`
+   baseline precedent) and answered with `0x33 CMD_FRAME_REF`
+   (`[0x33, rns_resource_token]`); the client fetches the bytes with
+   `link.request(token)` and consumes them at the carrier's arrival
+   position, preserving request/response pairing and ordering. Applies to
+   `0x22` manifests, `0x24` detail replies, `0x26` source replies, `0x16`
+   plane listings, and `0x45` process listings. The token is addressing and
+   integrity, not authorization: every fetch re-consults the requester's
+   capability decision, gated per the referenced command family.
+4. **Upload-referenced** — client payloads that exceed the peer MDU
+   (`0x25` sources, `0x2a` schema bodies, `0x47` packet payloads) travel a
+   registered upload path: the bytes ride the Reticulum request body
+   (auto-carried as a Resource), the runtime buffers them content-addressed
+   per link (bounded, single-use), and the referencing frame carries the
+   `{"rns": token}` form instead of the raw payload. Upload is inert until
+   a frame consumes it; the per-command capability gate applies at
+   consumption.
+5. **Chunk-split** — telemetry flushes emit `0x32` chunks within the peer
+   MDU, splitting chronologically with per-chunk base timestamps; a
+   single event whose own chunk would still overflow rides the `0x33`
+   carriage.
+
+Inline-vs-reference discrimination on `0x25`/`0x26`/`0x2a`/`0x47` is the
+wire type itself: a string (or raw payload) is inline, the single-key map
+`{"rns": token}` is an upload reference — extensible to further schemes
+without ambiguity, since legitimate payloads never decode as that map.
+
 **`0x30` CMD_PUBSUB_SUB** — subscribe:
 `[0x30, sub_id, target_type, target_id, requested_flush_interval_ms]`. The
 flush interval is a request; the runtime's actual flush cadence is its
@@ -510,7 +569,9 @@ physical-policy decision.
 `[0x32, sub_id, plane_id, base_timestamp_ms, [trace_events_array]]` — the
 plane_id attributes the whole chunk to the graph instance it was recorded
 on; nil for the main plane. Attribution uses compact ids, never
-names — the frugal-path rule.[^u32]
+names — the frugal-path rule.[^u32] Each flush emits as many chunks as the
+peer MDU requires, split chronologically; each chunk's deltas are relative
+to its own `base_timestamp_ms`.
 
 Each item in `trace_events_array` is a tuple
 `[time_delta_ms, event_type, payload]`, where `time_delta_ms` is a `uint32`
@@ -681,7 +742,8 @@ process listing below.
 Each entry is the positional `[component, kind, state]` tuple: the component
 the node resolves to, that component's declared kind — the shared vocabulary
 of §6, so clients never infer stub-ness by joining component names against
-their own registries[^u9] — and the node's execution state:
+their own registries[^u9] — and the node's execution state. A listing over
+the peer link MDU rides the `0x33` carriage (§7).
 
 | Code   | State     |
 | ------ | --------- |
@@ -706,7 +768,9 @@ not travel the CRDT op log.
 **`0x47` CMD_PACKET_SEND** — send one packet into a running network's
 inport: `[0x47, plane_id, port, payload]`. The plane addresses the graph
 instance (nil = main); the port is an inport name — an exported port of
-the main plane, or an inport of an ephemeral plane's fixture. One command
+the main plane, or an inport of an ephemeral plane's fixture. A payload
+over the peer link MDU travels the upload path, the frame carrying the
+`{"rns": token}` reference form (§7). One command
 serves interactive packet injection, the remote fbp-spec runner's
 sequenced case inputs, and the runtime-as-remote-component pattern.[^u36]
 Requires `LIFECYCLE_CTRL`.
