@@ -16,12 +16,14 @@ import { describe, it } from "node:test";
 
 import {
   decodeCompDetailReq,
+  decodeCompManifest,
   decodeCompWrite,
   decodeFlowtraceChunk,
   decodePacketSend,
   decodeSchemaReq,
   digestSchema,
   encodeCompDetailRes,
+  encodeCompManifest,
   encodeCompSourceRes,
   encodeCompWrite,
   encodeFlowtraceChunkFromTimestamps,
@@ -189,6 +191,110 @@ describe("0x33 carrier fetching", () => {
     assert.equal(firstFrame.rnsToken, undefined);
     assert.equal(firstFrame.source, "source bytes");
     assert.equal(secondFrame[0], 0x26);
+  });
+
+  it("keeps FIFO pairing across two carriers with a mid-fetch arrival", async () => {
+    // The queue-jump regression: a plain frame arriving while a queued
+    // carrier's fetch is still outstanding must not overtake it. On a
+    // LoRa-class link every fetch is a seconds-wide round trip — exactly
+    // the window a multi-carrier registry sync (34 components batched to
+    // MDU-sized 0x23s) lives in. The boolean-flag design cleared its flag
+    // when the FIRST carrier completed, letting this frame take the sync
+    // fast path and mispair the FIFO; the queue-depth counter closes it.
+    const { link, client } = makeClient();
+    // Slow the fetches deterministically: 30ms stands in for the
+    // multi-second LoRa round trip without stretching the test.
+    const originalRequest = link.request.bind(link);
+    link.request = async (hash, data) => {
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      return originalRequest(hash, data);
+    };
+    const carriedA = encodeCompManifest("reg-a", {
+      "lib/A": { sigHash: "a".repeat(64), type: "elementary" },
+    });
+    const carriedB = encodeCompManifest("reg-b", {
+      "lib/B": { sigHash: "b".repeat(64), type: "elementary" },
+    });
+    const tokenA = tokenOf(carriedA);
+    const tokenB = tokenOf(carriedB);
+    link.resources.set(tokenA, carriedA);
+    link.resources.set(tokenB, carriedB);
+
+    const first = client.nextFrame();
+    const second = client.nextFrame();
+    const third = client.nextFrame();
+    await tick();
+    link.deliver(encodeFrameRef(tokenA));
+    link.deliver(encodeFrameRef(tokenB));
+    // Arrives ~5ms in: A's fetch is in flight, B queued behind it — and
+    // (the regression) still queued when A completes at ~30ms
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    link.deliver(encodeCompSourceRes("math/C", null));
+
+    const a = decodeCompManifest(await first);
+    const b = decodeCompManifest(await second);
+    const c = MsgPack.decode(await third);
+    assert.equal(a.newRegistryHash, "reg-a");
+    // The bug delivered the 0x26 here and shifted B to the third waiter
+    assert.equal(b.newRegistryHash, "reg-b");
+    assert.equal(c[0], 0x26);
+  });
+
+  it("surfaces a failed carrier fetch as frameerror without wedging", async () => {
+    const { link, client } = makeClient();
+    // A short waiter timeout: on a failed fetch nothing enters the FIFO,
+    // so the armed waiter settles via its own timeout (pairing shifts by
+    // one — inherent to the positional FIFO, same as any lost frame)
+    const first = client.nextFrame(200);
+    /** @type {any[]} */
+    const errors = [];
+    client.addEventListener("frameerror", (event) => errors.push(event.detail));
+    await tick();
+    link.deliver(encodeFrameRef("ffffffffffffffffffffffffffffffff"));
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    assert.equal(errors.length, 1);
+    assert.equal(errors[0].token, "ffffffffffffffffffffffffffffffff");
+    await assert.rejects(first, /timed out waiting for a frame/);
+    // The chain survived: a later plain frame still processes
+    const rejected = [];
+    client.addEventListener("oprejected", (event) =>
+      rejected.push(event.detail),
+    );
+    link.deliver(
+      (await import("@noflo/fbp-protocol")).encodeOpRejected({
+        rejectedCmd: 0x14,
+        planeId: null,
+        detail: { reason: 1 },
+      }),
+    );
+    assert.equal(rejected.length, 1);
+  });
+
+  it("does not dispatch raw bytes from a nested carrier", async () => {
+    const { link, client } = makeClient();
+    // A hostile runtime carries a carrier: the inner bytes decode as
+    // another 0x33, which the bound stops after 8 unwraps
+    const inner = encodeFrameRef("f".repeat(32));
+    link.resources.set("e".repeat(32), inner);
+    const outer = encodeFrameRef("e".repeat(32));
+    link.resources.set("d".repeat(32), outer);
+    // Self-referencing: d → e → d → e ... never terminates
+    link.resources.set("f".repeat(32), outer);
+
+    const frames = [];
+    client.addEventListener("frame", (event) =>
+      frames.push(event.detail.payload),
+    );
+    const errors = [];
+    client.addEventListener("frameerror", (event) => errors.push(event.detail));
+    link.deliver(encodeFrameRef("d".repeat(32)));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(frames.length, 0, "no raw carrier bytes enter the FIFO");
+    assert.equal(errors.length, 1);
+    assert.equal(
+      errors[0].error.message,
+      "nested 0x33 carriage exceeded the unwrapping bound",
+    );
   });
 });
 

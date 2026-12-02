@@ -318,20 +318,26 @@ export async function connectRuntime(options) {
  */
 export class RuntimeClient extends EventTarget {
   /**
-   * The serial inbound-processing chain (work document #57): each
-   * inbound frame appends to it, so a carrier's fetch completes before
-   * the next frame processes — ordering is the contract.
+   * The serial inbound-processing chain (work document #57): each inbound
+   * frame appends to it when a carrier fetch is outstanding, so a carried
+   * frame settles before later frames process — ordering is the contract.
    *
    * @type {Promise<void>}
    */
   #ingestChain = Promise.resolve();
 
   /**
-   * Whether a carrier fetch is in flight: later frames queue behind it.
+   * Queue depth of the ingest chain: incremented synchronously on every
+   * append (carriers always; plain frames while any fetch is outstanding),
+   * decremented when that append completes. The synchronous fast path
+   * applies only at depth zero — a plain frame must never overtake a
+   * queued carrier's fetch, which is exactly the mispairing a boolean
+   * flag caused (each append's finally cleared it while later appends
+   * were still queued).
    *
-   * @type {boolean}
+   * @type {number}
    */
-  #ingesting = false;
+  #ingestDepth = 0;
 
   /**
    * @param {Object} options
@@ -452,28 +458,21 @@ export class RuntimeClient extends EventTarget {
       } catch {
         // Not a decodable frame; surface as a generic frame event.
       }
-      if (decoded && isFrameRef(decoded)) {
-        // A `0x33` carrier fetches over the link before its carried frame
-        // surfaces. Later frames queue behind it — ordering is the
-        // contract (work document #57); a slow fetch delays them.
-        this.#ingesting = true;
+      if (this.#ingestDepth > 0 || (decoded && isFrameRef(decoded))) {
+        // Queue behind the in-flight work — ordering is the contract
+        // (work document #57). Carriers always queue (their fetch is
+        // asynchronous); plain frames queue whenever anything is already
+        // in flight, so a mid-fetch arrival cannot overtake the queue.
+        this.#ingestDepth += 1;
         this.#ingestChain = this.#ingestChain
           .then(() => this.#processInbound(payload))
           .catch(() => {})
           .finally(() => {
-            this.#ingesting = false;
+            this.#ingestDepth -= 1;
           });
         return;
       }
-      if (this.#ingesting) {
-        // A carrier fetch is in flight: queue behind it — ordering is the
-        // contract (work document #57), the carried frame settles first.
-        this.#ingestChain = this.#ingestChain
-          .then(() => this.#processInbound(payload))
-          .catch(() => {});
-        return;
-      }
-      // Plain frame while idle: synchronous dispatch and queueing —
+      // Fast path at depth zero: synchronous dispatch and queueing —
       // consumers that deliver and assert in the same tick keep their
       // semantics.
       this.#dispatchAndQueue(payload, decoded);
@@ -488,13 +487,20 @@ export class RuntimeClient extends EventTarget {
    * @returns {Promise<void>}
    */
   async #processInbound(payload) {
-    let decoded = null;
-    try {
-      decoded = /** @type {any} */ (decodeFrame(payload));
-    } catch {
-      // Not a decodable frame; surface as a generic frame event.
-    }
-    if (decoded && isFrameRef(decoded)) {
+    // Unwrap carriers, bounded: a hostile or broken runtime could nest a
+    // carrier inside a carried frame — an unbounded loop would hang the
+    // ingest chain on its own bytes.
+    for (let depth = 0; depth < 8; depth += 1) {
+      let decoded = null;
+      try {
+        decoded = /** @type {any} */ (decodeFrame(payload));
+      } catch {
+        // Not a decodable frame; surface as a generic frame event.
+      }
+      if (!decoded || !isFrameRef(decoded)) {
+        this.#dispatchAndQueue(payload, decoded);
+        return;
+      }
       try {
         payload = await this.fetchResource(decoded.token);
       } catch (error) {
@@ -508,13 +514,26 @@ export class RuntimeClient extends EventTarget {
         );
         return;
       }
-      try {
-        decoded = /** @type {any} */ (decodeFrame(payload));
-      } catch {
-        decoded = null;
-      }
     }
-    this.#dispatchAndQueue(payload, decoded);
+    // The depth bound hit: the carriage never terminates — surface the
+    // last carrier as a frame error rather than dispatching raw carrier
+    // bytes into the FIFO, where no consumer could decode them.
+    let stuck = null;
+    try {
+      stuck = decodeFrame(payload);
+    } catch {
+      // unreachable in practice: the loop exited with a decodable carrier
+    }
+    this.dispatchEvent(
+      new CustomEvent("frameerror", {
+        detail: {
+          token: /** @type {any} */ (stuck)?.token ?? "unknown",
+          error: new Error(
+            "nested 0x33 carriage exceeded the unwrapping bound",
+          ),
+        },
+      }),
+    );
   }
 
   /**
