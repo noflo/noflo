@@ -154,6 +154,29 @@ describe("0x23 request batching", () => {
     assert.deepEqual(seen, names);
   });
 
+  it("measures the full wire frame, not the bare names array", () => {
+    // 37-character names: the array alone sits just under the budget while
+    // the frame ([0x23, batch], with the array16 header) crosses it — the
+    // regression that made over-MDU requests hit link.send() rejection on
+    // exactly the LoRa-class links this targets
+    const names = Array.from(
+      { length: 12 },
+      (_, i) => `mylib/${"n".repeat(29)}${i}`,
+    );
+    const batches = batchNames(names);
+    assert.ok(batches.length > 1, "must split before the frame overflows");
+    let seen = [];
+    for (const batch of batches) {
+      const frame = MsgPack.encode([0x23, batch]);
+      assert.ok(
+        frame.length <= DEFAULT_MDU,
+        `full frame is ${frame.length} bytes over the ${DEFAULT_MDU} budget`,
+      );
+      seen = seen.concat(batch);
+    }
+    assert.deepEqual(seen, names);
+  });
+
   it("splits by encoded size, not by count", () => {
     const short = batchNames(["a", "b", "c"], 64);
     assert.equal(short.length, 1);
@@ -235,6 +258,19 @@ describe("MDU-aware 0x32 splitting", () => {
         encodeFlowtraceChunksFromTimestamps({
           subId: "sub-1",
           events: [event(1010, "late"), event(1000, "early")],
+        }),
+      ProtocolError,
+    );
+  });
+
+  it("refuses a dip below the previous event, not only below the first", () => {
+    // [1000, 2000, 1500]: every event is >= the first, so a first-only
+    // check accepted the out-of-order tail
+    assert.throws(
+      () =>
+        encodeFlowtraceChunksFromTimestamps({
+          subId: "sub-1",
+          events: [event(1000, "a"), event(2000, "b"), event(1500, "c")],
         }),
       ProtocolError,
     );

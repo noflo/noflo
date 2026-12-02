@@ -216,14 +216,16 @@ export function encodeFlowtraceChunksFromTimestamps({
       CMD_FLOWTRACE_CHUNK,
     );
   }
+  let previous = events[0].timestampMs;
   for (const event of events) {
     assertTimestamp(event.timestampMs);
-    if (event.timestampMs < events[0].timestampMs) {
+    if (event.timestampMs < previous) {
       throw new ProtocolError(
         "events must arrive in chronological order",
         CMD_FLOWTRACE_CHUNK,
       );
     }
+    previous = event.timestampMs;
   }
   /** @type {Uint8Array[]} */
   const chunks = [];

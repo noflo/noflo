@@ -313,35 +313,53 @@ export class SchemaProtocol {
           if (server.carriage.fits(inline, context)) {
             return entry.body;
           }
-          return await server.carriage.serve(
-            inline,
+          try {
+            return await server.carriage.serve(
+              inline,
+              context,
+              CAPABILITY.COMPONENT_READ,
+            );
+          } catch {
+            // A serve failure degrades the entry to nil — degraded
+            // service, never a silenced handler (the all-nil rule).
+            return null;
+          }
+        };
+        try {
+          // Requested digests first — always present, whatever it takes
+          for (const digest of requested) {
+            bodies[digest] = await wireForm(answer.get(digest));
+          }
+          // Bundled closure extras join only while the frame stays within
+          // one packet on the peer link
+          for (const [digest, entry] of answer) {
+            if (digest in bodies) continue;
+            const value = await wireForm(entry);
+            const candidate = encodeSchemaRes({ ...bodies, [digest]: value });
+            if (!server.carriage.fits(candidate, context)) {
+              break;
+            }
+            bodies[digest] = value;
+          }
+          // The requested-digest floor may itself exceed one packet (a
+          // huge batch of plain entries does not): ride the 0x33 carriage
+          // whole rather than splitting the answer set.
+          await server.sendCarried(
+            encodeSchemaRes(bodies),
             context,
             CAPABILITY.COMPONENT_READ,
           );
-        };
-        // Requested digests first — always present, whatever it takes
-        for (const digest of requested) {
-          bodies[digest] = await wireForm(answer.get(digest));
+        } catch {
+          // Carriage failure must never silence the handler (the all-nil
+          // rule): answer the requested digests as not-held inline, which
+          // always fits, and let the client iterate.
+          server.send(
+            encodeSchemaRes(
+              Object.fromEntries(requested.map((digest) => [digest, null])),
+            ),
+            context,
+          );
         }
-        // Bundled closure extras join only while the frame stays within
-        // one packet on the peer link
-        for (const [digest, entry] of answer) {
-          if (digest in bodies) continue;
-          const value = await wireForm(entry);
-          const candidate = encodeSchemaRes({ ...bodies, [digest]: value });
-          if (!server.carriage.fits(candidate, context)) {
-            break;
-          }
-          bodies[digest] = value;
-        }
-        // The requested-digest floor may itself exceed one packet (a huge
-        // batch of plain entries does not): ride the 0x33 carriage whole
-        // rather than splitting the answer set.
-        await server.sendCarried(
-          encodeSchemaRes(bodies),
-          context,
-          CAPABILITY.COMPONENT_READ,
-        );
       })();
     });
     server.registerHandler(CMD_SCHEMA_WRITE, async (decoded, context) => {

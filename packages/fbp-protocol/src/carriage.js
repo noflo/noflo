@@ -16,7 +16,11 @@
 /* @ts-self-types="./carriage.d.ts" */
 
 import { MsgPack } from "@reticulum/core";
-import { CMD_FRAME_REF, DEFAULT_MDU } from "./constants.js";
+import {
+  CMD_COMP_DETAIL_REQ,
+  CMD_FRAME_REF,
+  DEFAULT_MDU,
+} from "./constants.js";
 import { ProtocolError } from "./errors.js";
 
 /**
@@ -109,31 +113,37 @@ export function isFrameRef(decoded) {
 }
 
 /**
- * Split names into batches whose `0x23` request encoding stays within a
- * byte budget: the client-side half of the detail-reply carriage. Each
- * batch is one `0x23` request; the runtime answers each with one small
- * `0x24`. Batching is by encoded size, not per-name estimates, so it
- * degrades gracefully for long component names. Names that individually
- * overflow the budget land in their own single-name batch — the runtime's
- * answer carries the overflow, not the request.
+ * Split items into batches whose encoded wire frame stays within a byte
+ * budget: the shared machinery behind `0x23` and `0x28` request batching
+ * (work document #57). Batching measures the FULL frame — opcode, wrapper
+ * array, and the encoded items — never the bare payload, so a batch that
+ * fits here fits the link packet. An item that individually overflows the
+ * budget lands in its own single-item batch: the reply carries the
+ * overflow, not the request.
  *
- * @param {string[]} names
+ * @template T
+ * @param {T[]} items
+ * @param {(batch: T[]) => Uint8Array} encodeBatch Encodes one candidate batch as its complete wire frame.
  * @param {number} [byteBudget] Defaults to the protocol MDU floor.
- * @returns {string[][]}
+ * @returns {T[][]}
  */
-export function batchNames(names, byteBudget = DEFAULT_MDU) {
-  if (!Array.isArray(names)) {
-    throw new ProtocolError("names must be an array", CMD_FRAME_REF);
+export function batchWithinBudget(
+  items,
+  encodeBatch,
+  byteBudget = DEFAULT_MDU,
+) {
+  if (!Array.isArray(items)) {
+    throw new ProtocolError("items must be an array", CMD_FRAME_REF);
   }
-  /** @type {string[][]} */
+  /** @type {T[][]} */
   const batches = [];
-  /** @type {string[]} */
+  /** @type {T[]} */
   let current = [];
-  for (const name of names) {
-    const candidate = [...current, name];
-    if (current.length > 0 && MsgPack.encode(candidate).length > byteBudget) {
+  for (const item of items) {
+    const candidate = [...current, item];
+    if (current.length > 0 && encodeBatch(candidate).length > byteBudget) {
       batches.push(current);
-      current = [name];
+      current = [item];
     } else {
       current = candidate;
     }
@@ -142,4 +152,22 @@ export function batchNames(names, byteBudget = DEFAULT_MDU) {
     batches.push(current);
   }
   return batches;
+}
+
+/**
+ * Split names into batches whose `0x23` request encoding stays within a
+ * byte budget: the client-side half of the detail-reply carriage. Each
+ * batch is one `0x23` request; the runtime answers each with one small
+ * `0x24`.
+ *
+ * @param {string[]} names
+ * @param {number} [byteBudget] Defaults to the protocol MDU floor.
+ * @returns {string[][]}
+ */
+export function batchNames(names, byteBudget = DEFAULT_MDU) {
+  return batchWithinBudget(
+    names,
+    (batch) => MsgPack.encode([CMD_COMP_DETAIL_REQ, batch]),
+    byteBudget,
+  );
 }

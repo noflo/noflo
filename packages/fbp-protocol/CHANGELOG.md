@@ -8,6 +8,7 @@
 - `asyncapi.json` documents the `cmd/0x33` channel and its message
 ### Fixed
 - The `0x26` source read previously had no carriage form at all — a KB-scale component source could not travel any constrained link; reads now use the same resource rule as writes
+- The `0x11 CMD_CRDT_UP_TO_DATE` AsyncAPI payload schema listed a duplicated `epoch_id` item (four items against `minItems`/`maxItems` 3); the schema now matches the wire frame
 ## [2.0.0-alpha.15] - 2026-11-30
 
 ## [2.0.0-alpha.14] - 2026-11-24

@@ -40,6 +40,7 @@
 export {
   assertFitsMdu,
   batchNames,
+  batchWithinBudget,
   decodeFrameRef,
   encodeFrameRef,
   fitsMdu,

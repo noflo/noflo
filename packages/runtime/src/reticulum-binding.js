@@ -167,6 +167,12 @@ export class ReticulumBinding extends EventTarget {
       serve: async (bytes, _context, capability) =>
         await this.serveResource(bytes, { capability }),
     };
+    // The upload resolver (work document #57): frames carrying the
+    // `{"rns": token}` form consume the sending link's buffered uploads.
+    // Without this wiring every token reference would be rejected after
+    // its bytes were accepted and buffered.
+    this.server.resolveUpload = (token, context) =>
+      this.takeUpload(token, context);
     // The upload path (work document #57): over-MDU client payloads ride
     // the request body and buffer content-addressed per link until a
     // referencing frame consumes them.
@@ -291,7 +297,12 @@ export class ReticulumBinding extends EventTarget {
     }
     buffer.delete(token);
     buffer.set(token, data);
-    // Bound the per-link buffer: evict the oldest uploads first
+    // Bound the per-link buffer: evict the oldest uploads first. One
+    // upload over the budget is kept (buffer.size > 1 guard): a single
+    // legitimate payload may exceed the budget — evicting it would make
+    // every write of a huge source fail after a successful push — while
+    // the attacker's next push evicts the oversized one it just parked,
+    // so the residency stays bounded at one overflow per link.
     let total = [...buffer.values()].reduce(
       (sum, bytes) => sum + bytes.length,
       0,

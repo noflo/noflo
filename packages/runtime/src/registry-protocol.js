@@ -31,6 +31,7 @@ import {
   encodeCompSourceRes,
   encodeCompUpToDate,
   encodeOpRejected,
+  REASON,
   registryHash,
   sigHash,
 } from "@noflo/fbp-protocol";
@@ -163,30 +164,36 @@ export class RegistryProtocol {
       }
       // The upload-reference form resolves against the sending link's
       // buffered uploads (work document #57); an inline form writes as-is.
+      // Rejections are always deliverable — plain send, never carriage —
+      // and carry the spec's { reason, message } detail form.
       let source = decoded.source;
       if (source === undefined) {
         if (!server.resolveUpload || !decoded.rnsToken) {
-          server.sendCarried(
+          server.send(
             encodeOpRejected({
               rejectedCmd: CMD_COMP_WRITE,
               planeId: null,
-              detail: "source upload reference cannot be resolved",
+              detail: {
+                reason: REASON.PAYLOAD_UNSUPPORTED,
+                message: "source upload reference cannot be resolved",
+              },
             }),
             context,
-            CAPABILITY.COMPONENT_READ,
           );
           return;
         }
         const bytes = server.resolveUpload(decoded.rnsToken, context);
         if (!bytes) {
-          server.sendCarried(
+          server.send(
             encodeOpRejected({
               rejectedCmd: CMD_COMP_WRITE,
               planeId: null,
-              detail: "source upload not found or already consumed",
+              detail: {
+                reason: REASON.PAYLOAD_UNSUPPORTED,
+                message: "source upload not found or already consumed",
+              },
             }),
             context,
-            CAPABILITY.COMPONENT_READ,
           );
           return;
         }

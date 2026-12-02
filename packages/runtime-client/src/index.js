@@ -318,6 +318,22 @@ export async function connectRuntime(options) {
  */
 export class RuntimeClient extends EventTarget {
   /**
+   * The serial inbound-processing chain (work document #57): each
+   * inbound frame appends to it, so a carrier's fetch completes before
+   * the next frame processes — ordering is the contract.
+   *
+   * @type {Promise<void>}
+   */
+  #ingestChain = Promise.resolve();
+
+  /**
+   * Whether a carrier fetch is in flight: later frames queue behind it.
+   *
+   * @type {boolean}
+   */
+  #ingesting = false;
+
+  /**
    * @param {Object} options
    * @param {import("@reticulum/core").Link} options.link - The established protocol link
    * @param {{ protocolVersion: number, capabilityMask: number }} options.auth - The decoded auth response
@@ -352,7 +368,7 @@ export class RuntimeClient extends EventTarget {
     /** @type {(op: any) => void} Applied for each remote `0x14` op */
     this.onGraphOp = () => {};
 
-    /** @type {Array<Uint8Array|{frameRef: string}>} Frames and carrier markers, in arrival order. */
+    /** @type {Uint8Array[]} Frames awaiting a waiter, in arrival order. */
     this.pending = [];
     /** @type {Array<(value: any) => void>} */
     this.waiters = [];
@@ -430,82 +446,143 @@ export class RuntimeClient extends EventTarget {
 
     link.addEventListener("data", (/** @type {any} */ event) => {
       const payload = event.detail.packet.payload;
-      // The protocol package's dispatcher decodes every known frame;
-      // re-emit the client-relevant commands as typed events. The
-      // DecodedFrame union is not discriminable by `cmd`, so the decoded
-      // frame is read untyped here
       let decoded = null;
       try {
         decoded = /** @type {any} */ (decodeFrame(payload));
       } catch {
         // Not a decodable frame; surface as a generic frame event.
       }
-      if (decoded) {
-        switch (decoded.cmd) {
-          case CMD_CRDT_UPDATE:
-            this.dispatchEvent(
-              new CustomEvent("op", {
-                detail: { planeId: decoded.planeId, op: decoded },
-              }),
-            );
-            this.onGraphOp(decoded);
-            break;
-          case CMD_OP_REJECTED:
-            this.dispatchEvent(
-              new CustomEvent("oprejected", {
-                detail: {
-                  rejectedCmd: decoded.rejectedCmd,
-                  planeId: decoded.planeId,
-                  detail: decoded.detail,
-                },
-              }),
-            );
-            break;
-          case CMD_PROCESS_LIST:
-            this.dispatchEvent(
-              new CustomEvent("processlist", {
-                detail: { epochId: decoded.epochId, entries: decoded.entries },
-              }),
-            );
-            break;
-          case CMD_FLOWTRACE_CHUNK:
-            this.dispatchEvent(
-              new CustomEvent("telemetry", { detail: decoded }),
-            );
-            break;
-          case CMD_RUN_CTRL:
-          case CMD_BREAKPOINT_SET:
-          case CMD_BREAKPOINT_CLEAR:
-          case CMD_PROCESS_CTRL:
-          case CMD_HWM_SET:
-          case CMD_PACKET_SEND:
-            this.dispatchEvent(
-              new CustomEvent("execution", { detail: decoded }),
-            );
-            break;
-        }
+      if (decoded && isFrameRef(decoded)) {
+        // A `0x33` carrier fetches over the link before its carried frame
+        // surfaces. Later frames queue behind it — ordering is the
+        // contract (work document #57); a slow fetch delays them.
+        this.#ingesting = true;
+        this.#ingestChain = this.#ingestChain
+          .then(() => this.#processInbound(payload))
+          .catch(() => {})
+          .finally(() => {
+            this.#ingesting = false;
+          });
+        return;
       }
-      this.dispatchEvent(new CustomEvent("frame", { detail: { payload } }));
-      // Reply queue: each frame goes to exactly one waiter, in arrival
-      // order — concurrent requesters (the UI surface's parallel graph
-      // and registry syncs) each get the reply addressed to them. A `0x33`
-      // carrier enqueues as a marker; `nextFrame()` fetches the carried
-      // bytes before settling, so consumers see the carried frame at the
-      // carrier's arrival position (work document #57).
-      const entry =
-        decoded && isFrameRef(decoded) ? { frameRef: decoded.token } : payload;
-      const waiter = this.waiters.shift();
-      if (waiter) {
-        waiter(entry);
-      } else {
-        // No waiter armed: buffer the frame for a later `nextFrame()`.
-        // Bounded so an unread stream cannot grow without limit
-        this.pending.push(entry);
-        if (this.pending.length > 256) {
-          this.pending.shift();
-        }
+      if (this.#ingesting) {
+        // A carrier fetch is in flight: queue behind it — ordering is the
+        // contract (work document #57), the carried frame settles first.
+        this.#ingestChain = this.#ingestChain
+          .then(() => this.#processInbound(payload))
+          .catch(() => {});
+        return;
       }
+      // Plain frame while idle: synchronous dispatch and queueing —
+      // consumers that deliver and assert in the same tick keep their
+      // semantics.
+      this.#dispatchAndQueue(payload, decoded);
     });
+  }
+
+  /**
+   * Process one inbound frame asynchronously: resolve a `0x33` carrier to
+   * its carried bytes first, then dispatch (work document #57).
+   *
+   * @param {Uint8Array} payload
+   * @returns {Promise<void>}
+   */
+  async #processInbound(payload) {
+    let decoded = null;
+    try {
+      decoded = /** @type {any} */ (decodeFrame(payload));
+    } catch {
+      // Not a decodable frame; surface as a generic frame event.
+    }
+    if (decoded && isFrameRef(decoded)) {
+      try {
+        payload = await this.fetchResource(decoded.token);
+      } catch (error) {
+        // A failed fetch breaks the carried frame's delivery: surface it
+        // and keep the chain alive. Armed waiters settle via their own
+        // timeouts.
+        this.dispatchEvent(
+          new CustomEvent("frameerror", {
+            detail: { token: decoded.token, error },
+          }),
+        );
+        return;
+      }
+      try {
+        decoded = /** @type {any} */ (decodeFrame(payload));
+      } catch {
+        decoded = null;
+      }
+    }
+    this.#dispatchAndQueue(payload, decoded);
+  }
+
+  /**
+   * Dispatch one resolved frame: typed events, the generic `frame` event,
+   * and the reply queue. Carriers never reach this — they resolve to the
+   * carried frame first (work document #57).
+   *
+   * @param {Uint8Array} payload
+   * @param {any} decoded The decoded frame, or null when undecodable.
+   * @returns {void}
+   */
+  #dispatchAndQueue(payload, decoded) {
+    if (decoded) {
+      switch (decoded.cmd) {
+        case CMD_CRDT_UPDATE:
+          this.dispatchEvent(
+            new CustomEvent("op", {
+              detail: { planeId: decoded.planeId, op: decoded },
+            }),
+          );
+          this.onGraphOp(decoded);
+          break;
+        case CMD_OP_REJECTED:
+          this.dispatchEvent(
+            new CustomEvent("oprejected", {
+              detail: {
+                rejectedCmd: decoded.rejectedCmd,
+                planeId: decoded.planeId,
+                detail: decoded.detail,
+              },
+            }),
+          );
+          break;
+        case CMD_PROCESS_LIST:
+          this.dispatchEvent(
+            new CustomEvent("processlist", {
+              detail: { epochId: decoded.epochId, entries: decoded.entries },
+            }),
+          );
+          break;
+        case CMD_FLOWTRACE_CHUNK:
+          this.dispatchEvent(new CustomEvent("telemetry", { detail: decoded }));
+          break;
+        case CMD_RUN_CTRL:
+        case CMD_BREAKPOINT_SET:
+        case CMD_BREAKPOINT_CLEAR:
+        case CMD_PROCESS_CTRL:
+        case CMD_HWM_SET:
+        case CMD_PACKET_SEND:
+          this.dispatchEvent(new CustomEvent("execution", { detail: decoded }));
+          break;
+      }
+    }
+    this.dispatchEvent(new CustomEvent("frame", { detail: { payload } }));
+    // Reply queue: each frame goes to exactly one waiter, in arrival
+    // order — concurrent requesters (the UI surface's parallel graph
+    // and registry syncs) each get the reply addressed to them.
+    const waiter = this.waiters.shift();
+    if (waiter) {
+      waiter(payload);
+    } else {
+      // No waiter armed: buffer the frame for a later `nextFrame()`.
+      // Bounded so an unread stream cannot grow without limit
+      this.pending.push(payload);
+      if (this.pending.length > 256) {
+        this.pending.shift();
+      }
+    }
   }
 
   /**
@@ -529,60 +606,51 @@ export class RuntimeClient extends EventTarget {
    * Take the next inbound frame payload: a FIFO reply queue where each
    * frame is delivered to exactly one waiter, in arrival order. Frames
    * that arrived while no waiter was armed are served from the buffer.
-   * A `0x33` carrier is transparent: the returned bytes are the carried
-   * frame, fetched over the same link before settling (work document
-   * #57). The returned promise carries a `cancel()` — an abandoned
-   * waiter (the sync loop re-arms per frame) must never reject into the
-   * void after its consumer left.
+   * `0x33` carriers are transparent without special handling here: the
+   * inbound chain resolves them to the carried frame before queueing, so
+   * every payload this returns is a plain frame (work document #57). The
+   * returned promise carries a `cancel()` — an abandoned waiter (the
+   * sync loop re-arms per frame) must never reject into the void after
+   * its consumer left.
    *
    * @param {number} [timeoutMs]
    * @returns {Promise<Uint8Array> & { cancel: () => void }}
    */
   nextFrame(timeoutMs = 15_000) {
     const existing = this.pending.shift();
-    const settled = existing
-      ? /** @type {any} */ (Promise.resolve(existing))
-      : (() => {
-          /** @type {(value: any) => void} */
-          let waiter;
-          /** @type {ReturnType<typeof setTimeout>|undefined} */
-          let timer;
-          const promise = /** @type {any} */ (
-            new Promise((resolve, reject) => {
-              timer = setTimeout(() => {
-                const i = this.waiters.indexOf(waiter);
-                if (i !== -1) {
-                  this.waiters.splice(i, 1);
-                }
-                reject(new Error("timed out waiting for a frame"));
-              }, timeoutMs);
-              waiter = (payload) => {
-                clearTimeout(timer);
-                resolve(payload);
-              };
-              this.waiters.push(waiter);
-            })
-          );
-          promise.cancel = () => {
-            clearTimeout(timer);
-            const i = this.waiters.indexOf(waiter);
-            if (i !== -1) {
-              this.waiters.splice(i, 1);
-            }
-          };
-          return promise;
-        })();
-    // A `0x33` carrier resolves to the carried frame, fetched over the
-    // same link. Plain payloads pass through untouched.
-    const settledWithCancel = /** @type {any} */ (
-      settled.then((entry) =>
-        entry && typeof entry === "object" && "frameRef" in entry
-          ? this.fetchResource(entry.frameRef, timeoutMs)
-          : entry,
-      )
+    if (existing) {
+      const resolved = /** @type {any} */ (Promise.resolve(existing));
+      resolved.cancel = () => {};
+      return resolved;
+    }
+    /** @type {(value: any) => void} */
+    let waiter;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
+    let timer;
+    const promise = /** @type {any} */ (
+      new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          const i = this.waiters.indexOf(waiter);
+          if (i !== -1) {
+            this.waiters.splice(i, 1);
+          }
+          reject(new Error("timed out waiting for a frame"));
+        }, timeoutMs);
+        waiter = (payload) => {
+          clearTimeout(timer);
+          resolve(payload);
+        };
+        this.waiters.push(waiter);
+      })
     );
-    settledWithCancel.cancel = () => settled.cancel?.();
-    return settledWithCancel;
+    promise.cancel = () => {
+      clearTimeout(timer);
+      const i = this.waiters.indexOf(waiter);
+      if (i !== -1) {
+        this.waiters.splice(i, 1);
+      }
+    };
+    return promise;
   }
 
   /**

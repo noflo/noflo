@@ -15,6 +15,7 @@
 /* @ts-self-types="./schema-cache.d.ts" */
 
 import {
+  batchWithinBudget,
   collectSchemaRefs,
   DEFAULT_MDU,
   decodeSchemaRes,
@@ -149,27 +150,18 @@ export class SchemaCache {
     const verified = new Map();
     // One request per MDU-sized batch (work document #57): the request
     // and its bundled reply both stay within one packet regardless of
-    // closure size — LoRa-class links never negotiate a larger MTU.
+    // closure size — LoRa-class links never negotiate a larger MTU. The
+    // shared batcher measures the full wire frame.
     const budget = this.#mdu?.() ?? DEFAULT_MDU;
-    /** @type {string[][]} */
-    const batches = [];
-    let batch = [];
-    for (const digest of wanted) {
-      const candidate = [...batch, digest];
-      if (
-        batch.length > 0 &&
-        MsgPack.encode([0x28, candidate.map((d) => fromHex(d)), bundle])
-          .length > budget
-      ) {
-        batches.push(batch);
-        batch = [digest];
-      } else {
-        batch = candidate;
-      }
-    }
-    if (batch.length > 0) {
-      batches.push(batch);
-    }
+    const batches = batchWithinBudget(
+      wanted,
+      (batch) =>
+        encodeSchemaReq(
+          batch.map((digest) => fromHex(digest)),
+          bundle,
+        ),
+      budget,
+    );
     for (const part of batches) {
       const reply = await this.#requestReply(
         encodeSchemaReq(
