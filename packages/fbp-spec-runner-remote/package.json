@@ -1,6 +1,6 @@
 {
   "name": "@noflo/fbp-spec-runner-remote",
-  "version": "2.0.0-alpha.15",
+  "version": "2.0.0-alpha.16",
   "description": "fbp-spec test runner driving FBP Protocol 2.0 runtimes over Reticulum, built on node:test",
   "keywords": [
     "fbp",
@@ -17,10 +17,10 @@
     "node": ">= 22"
   },
   "dependencies": {
-    "@noflo/fbp-protocol": "^2.0.0-alpha.15",
-    "@noflo/fbp-spec-runner": "^2.0.0-alpha.15",
-    "@noflo/graph": "^2.0.0-alpha.15",
-    "@noflo/runtime-client": "^2.0.0-alpha.15",
+    "@noflo/fbp-protocol": "^2.0.0-alpha.16",
+    "@noflo/fbp-spec-runner": "^2.0.0-alpha.16",
+    "@noflo/graph": "^2.0.0-alpha.16",
+    "@noflo/runtime-client": "^2.0.0-alpha.16",
     "@reticulum/core": "^0.10.0",
     "@reticulum/node": "^0.10.0"
   },

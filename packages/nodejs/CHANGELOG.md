@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-alpha.16] - 2026-12-02
+
 ## [2.0.0-alpha.15] - 2026-11-30
 ### Added
 - The package ships to JSR: `jsr.json` manifest with the programmatic `.` entry (`src/library.js`), generated TypeScript declarations for the `src/` modules (adjacent `.d.ts`, emitted by `npm run types`), and the leading module doc plus `@ts-self-types` pointer so JSR scores the typed surface. The existing `@noflo/nodejs` record on jsr.io receives its first versions with the next release
