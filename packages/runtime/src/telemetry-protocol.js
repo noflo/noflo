@@ -15,10 +15,12 @@
 /* @ts-self-types="./telemetry-protocol.d.ts" */
 
 import {
+  CAPABILITY,
   CMD_PUBSUB_SUB,
+  DEFAULT_MDU,
   dataEventEnvelope,
   EVENT_TYPE,
-  encodeFlowtraceChunkFromTimestamps,
+  encodeFlowtraceChunksFromTimestamps,
   LIFECYCLE_CODE,
 } from "@noflo/fbp-protocol";
 import { MsgPack } from "@reticulum/core";
@@ -434,14 +436,22 @@ export class TelemetryProtocol {
       byPlane.get(key).push(event);
     }
     for (const [planeId, planeEvents] of byPlane) {
-      this.server.send(
-        encodeFlowtraceChunkFromTimestamps({
-          subId: subscription.subId,
-          planeId,
-          events: planeEvents,
-        }),
-        subscription.context,
-      );
+      // MDU-aware telemetry (work document #57): each flush emits as many
+      // chunks as the peer link's MDU requires, split chronologically; a
+      // single oversized event rides the 0x33 carriage.
+      const chunks = encodeFlowtraceChunksFromTimestamps({
+        subId: subscription.subId,
+        planeId,
+        events: planeEvents,
+        maxBytes: subscription.context?.mdu ?? DEFAULT_MDU,
+      });
+      for (const chunk of chunks) {
+        this.server.sendCarried(
+          chunk,
+          subscription.context,
+          CAPABILITY.TELEMETRY_READ,
+        );
+      }
     }
   }
 }

@@ -1,7 +1,13 @@
 # Changelog
 
 ## [Unreleased]
-
+### Added
+- **Oversized-frame carriage** (work document #57): FBP Protocol 2.0 now specifies and implements correct operation at the RNS protocol MTU floor (500-byte packets, 431-byte link MDU) — LoRa-class paths never negotiate a larger MTU, so every frame family must hold there. The new `0x33 CMD_FRAME_REF` carrier frame lets a runtime reply whose encoded size exceeds the peer link MDU travel as a content-addressed Reticulum Resource (the `0x12` baseline precedent); the client fetches the bytes with `link.request(token)` and consumes them at the carrier's arrival position, preserving request/response pairing and ordering. Applies to `0x22` manifests, `0x24` detail replies, `0x26` source replies, `0x16` plane listings, and `0x45` process listings. The new carriage module (`fitsMdu`, `assertFitsMdu`, `encodeFrameRef`/`decodeFrameRef`, `batchNames`) provides the size guard and the `0x23` request batching helper; `encodeFlowtraceChunksFromTimestamps` splits telemetry flushes into MDU-sized chunks. `0x25`/`0x26`/`0x2a`/`0x47` payloads gained the `{"rns": token}` upload-reference form — a string is inline, the single-key map references bytes pushed over the registered upload path — resolving the ambiguity of the old `source_string_or_rns_hash` notation
+### Changed
+- SPEC.md gained the normative frame-carriage section (§7): every frame family declares its strategy at MDU 431 — inline by construction (encode-time guarded), client-batched, resource-carried, upload-referenced, or chunk-split
+- `asyncapi.json` documents the `cmd/0x33` channel and its message
+### Fixed
+- The `0x26` source read previously had no carriage form at all — a KB-scale component source could not travel any constrained link; reads now use the same resource rule as writes
 ## [2.0.0-alpha.15] - 2026-11-30
 
 ## [2.0.0-alpha.14] - 2026-11-24

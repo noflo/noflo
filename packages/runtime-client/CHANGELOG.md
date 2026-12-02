@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- **Oversized-frame carriage client behavior** (work document #57): the frame FIFO resolves `0x33` carriers transparently — a carried reply is fetched over the same link and settles at the carrier's arrival position, so consumers never see the carriage; `0x23` detail requests and `0x28` schema requests batch to the peer link's MDU (34-component catalogs sync at the 431-byte LoRa floor); `setSource`, `getSource`, and `injectPacket` fall back to the `{"rns": token}` upload-reference form for over-MDU payloads and resolve incoming references transparently; resource-form `0x29` schema entries fetch over the link and digest-verify before entering the store (previously they were silently treated as absent)
 
 ## [2.0.0-alpha.15] - 2026-11-30
 ### Added

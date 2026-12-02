@@ -38,6 +38,14 @@
  */
 
 export {
+  assertFitsMdu,
+  batchNames,
+  decodeFrameRef,
+  encodeFrameRef,
+  fitsMdu,
+  isFrameRef,
+} from "./carriage.js";
+export {
   /**
    * The default catalog bodies, keyed by namespace (`std`, `ui`, `runtime`);
    * digests via {@linkcode catalogDigest}.
@@ -67,6 +75,7 @@ export {
   CMD_CRDT_UP_TO_DATE,
   CMD_CRDT_UPDATE,
   CMD_FLOWTRACE_CHUNK,
+  CMD_FRAME_REF,
   CMD_GET_STATUS,
   CMD_HWM_SET,
   CMD_OP_REJECTED,
@@ -85,6 +94,7 @@ export {
   CMD_STREAM_OPEN,
   COMPONENT_TYPE,
   capabilitiesMask,
+  DEFAULT_MDU,
   EVENT_TYPE,
   EXECUTION_STATE,
   LIFECYCLE_CODE,
@@ -99,6 +109,7 @@ export {
   SCHEMA_BUNDLE_MAX_ENTRIES,
   SCHEMA_INLINE_LIMIT,
   TRACE_SNAPSHOT,
+  UPLOAD_PATH,
   VISUAL_FORMAT,
 } from "./constants.js";
 export {
@@ -170,6 +181,11 @@ export {
 export {
   canonicalManifest,
   canonicalSignature,
+  /**
+   * A source upload reference: the `0x25`/`0x26` `"rns"` token form.
+   *
+   * @typedef {import("./registry.js").SourceRef} SourceRef
+   */
   decodeCompDetailReq,
   decodeCompDetailRes,
   decodeCompInstallReq,
@@ -223,6 +239,7 @@ export {
   decodePubsubSub,
   encodeFlowtraceChunk,
   encodeFlowtraceChunkFromTimestamps,
+  encodeFlowtraceChunksFromTimestamps,
   encodePubsubSub,
 } from "./telemetry.js";
 export {

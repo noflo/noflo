@@ -16,12 +16,13 @@
 
 import {
   collectSchemaRefs,
+  DEFAULT_MDU,
   decodeSchemaRes,
   digestSchema,
   encodeSchemaReq,
   parseSchemaRef,
 } from "@noflo/fbp-protocol";
-import { fromHex } from "@reticulum/core";
+import { fromHex, MsgPack } from "@reticulum/core";
 
 /**
  * The client-side content-addressed schema store.
@@ -30,15 +31,25 @@ export class SchemaCache {
   /** @type {(payload: Uint8Array) => Promise<Uint8Array>} */
   #requestReply;
 
+  /** @type {(() => number)|undefined} */
+  #mdu;
+
+  /** @type {((token: string) => Promise<Uint8Array>)|undefined} */
+  #resourceFetch;
+
   /** @type {Map<string, Record<string, any>>} */
   #bodies = new Map();
 
   /**
    * @param {Object} deps
    * @param {(payload: Uint8Array) => Promise<Uint8Array>} deps.requestReply - Send and await the next inbound frame
+   * @param {(() => number)} [deps.mdu] - The peer link's MDU (work document #57); defaults to the protocol floor
+   * @param {((token: string) => Promise<Uint8Array>)} [deps.resourceFetch] - Fetch a resource-form body's bytes over the link
    */
-  constructor({ requestReply }) {
+  constructor({ requestReply, mdu, resourceFetch }) {
     this.#requestReply = requestReply;
+    this.#mdu = mdu;
+    this.#resourceFetch = resourceFetch;
   }
 
   /**
@@ -134,29 +145,46 @@ export class SchemaCache {
     if (wanted.length === 0) {
       return new Map();
     }
-    const reply = await this.#requestReply(
-      encodeSchemaReq(
-        wanted.map((digest) => fromHex(digest)),
-        bundle,
-      ),
-    );
-    const { bodies } = decodeSchemaRes(reply);
     /** @type {Map<string, Record<string, any>>} */
     const verified = new Map();
-    for (const [digest, value] of Object.entries(bodies)) {
-      if (value === null || typeof value === "string") {
-        // "not held", or a resource-backed entry: the resource bytes are
-        // fetched out-of-band and verified at that boundary
-        continue;
+    // One request per MDU-sized batch (work document #57): the request
+    // and its bundled reply both stay within one packet regardless of
+    // closure size — LoRa-class links never negotiate a larger MTU.
+    const budget = this.#mdu?.() ?? DEFAULT_MDU;
+    /** @type {string[][]} */
+    const batches = [];
+    let batch = [];
+    for (const digest of wanted) {
+      const candidate = [...batch, digest];
+      if (
+        batch.length > 0 &&
+        MsgPack.encode([0x28, candidate.map((d) => fromHex(d)), bundle])
+          .length > budget
+      ) {
+        batches.push(batch);
+        batch = [digest];
+      } else {
+        batch = candidate;
       }
-      const computed = await digestSchema(value);
-      if (computed !== digest) {
-        // A body failing its digest check is discarded and treated as
-        // absent — this is the property that makes untrusted runtimes safe
-        continue;
+    }
+    if (batch.length > 0) {
+      batches.push(batch);
+    }
+    for (const part of batches) {
+      const reply = await this.#requestReply(
+        encodeSchemaReq(
+          part.map((digest) => fromHex(digest)),
+          bundle,
+        ),
+      );
+      const { bodies } = decodeSchemaRes(reply);
+      for (const [digest, value] of Object.entries(bodies)) {
+        const body = await this.#verifyEntry(digest, value);
+        if (body) {
+          this.#bodies.set(digest, body);
+          verified.set(digest, body);
+        }
       }
-      this.#bodies.set(digest, value);
-      verified.set(digest, value);
     }
     // Bundled entries may resolve closure digests beyond the request;
     // their `$id` pins the digest the same verification already checked
@@ -168,6 +196,38 @@ export class SchemaCache {
       return verified;
     }
     return verified;
+  }
+
+  /**
+   * Digest-verify one `0x29` entry before it may enter the store: an
+   * inline body verifies directly; a resource-form entry fetches its
+   * bytes over the link (work document #57) and verifies the decoded
+   * document the same way. A nil entry is protocol-legitimate absence,
+   * a failed verification is discarded and treated as absent — the
+   * property that makes untrusted runtimes safe.
+   *
+   * @param {string} digest Hex digest the entry claims.
+   * @param {Record<string, any>|string|null} value The wire entry.
+   * @returns {Promise<Record<string, any>|null>}
+   */
+  async #verifyEntry(digest, value) {
+    let document = value;
+    if (typeof value === "string") {
+      // A resource-backed entry: fetch the bytes out-of-band, decode
+      if (!this.#resourceFetch) {
+        return null;
+      }
+      const bytes = await this.#resourceFetch(value);
+      document = MsgPack.decode(bytes);
+    }
+    if (document === null || typeof document !== "object") {
+      return null;
+    }
+    const computed = await digestSchema(document);
+    if (computed !== digest) {
+      return null;
+    }
+    return document;
   }
 }
 

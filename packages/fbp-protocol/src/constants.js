@@ -454,6 +454,52 @@ export const CMD_PUBSUB_SUB = 0x30;
 export const CMD_FLOWTRACE_CHUNK = 0x32;
 
 /**
+ * Oversized-frame carriage reference (work document #57):
+ * `[0x33, rns_resource_token]`. A runtime reply whose encoded frame exceeds
+ * the peer link's MDU is not sendable as one link packet; the runtime
+ * serves the full frame bytes as a content-addressed Reticulum Resource
+ * (the `0x12` baseline precedent) and answers with this small carrier
+ * frame instead. The client fetches the bytes with `link.request(token)`
+ * and feeds them into its frame FIFO at the carrier's arrival position,
+ * so request/response pairing and ordering are preserved. The token is
+ * addressing and integrity, not authorization: every fetch re-consults
+ * the requester's capability decision, gated per command family.
+ *
+ * The opcode lives in the `0x30`–`0x3F` telemetry range but is
+ * protocol-wide: any command family whose replies can exceed one MDU
+ * packet (manifests, detail replies, source reads, schema bundles, plane
+ * and process listings) may answer with it.
+ *
+ * @type {number}
+ */
+export const CMD_FRAME_REF = 0x33;
+
+/**
+ * The usable link packet payload at the RNS protocol MTU floor (500-byte
+ * packets): the MDU every link carries even when no larger path MTU was
+ * negotiated. LoRa-class paths never grow beyond it, so every frame
+ * family must be correct at this floor; negotiated larger MTUs are an
+ * optimization, never a requirement.
+ *
+ * @type {number}
+ */
+export const DEFAULT_MDU = 431;
+
+/**
+ * The destination path a client pushes oversized outbound payloads to
+ * (`0x25` sources, `0x2a` schema bodies, `0x47` packet payloads): the
+ * runtime registers this path on its link destination, the bytes travel
+ * as the Reticulum request body (auto-carried as a Resource when over the
+ * MDU), and the runtime answers with the content-addressed token the
+ * referencing frame carries. Upload is inert until a frame consumes it:
+ * the per-command capability gate still applies at consumption, and the
+ * buffer is bounded per link.
+ *
+ * @type {string}
+ */
+export const UPLOAD_PATH = "noflo/upload";
+
+/**
  * Unified flowtrace event types carried in `0x32` chunks and reusable across
  * telemetry surfaces.
  *

@@ -276,43 +276,58 @@ export function decodeCompDetailRes(bytes) {
 }
 
 /**
+ * A source reference: the token of an upload the runtime already holds
+ * (work document #57). Wire form is the single-key MsgPack map
+ * `{"rns": token}` — a source is always a string, so the map form is
+ * unambiguous on the wire and extensible to further reference schemes.
+ *
+ * @typedef {object} SourceRef
+ * @property {string} rns Hex token of the uploaded bytes.
+ */
+
+/**
+ * The `0x25`/`0x26` source payload: a full source string, or an upload
+ * reference for sources over the peer link MDU.
+ *
+ * @typedef {string|SourceRef} SourceOrRef
+ */
+
+/**
  * Encode a `0x25 CMD_COMP_WRITE`:
- * `[0x25, component_name, source]` — an atomic full-source update. For
- * sources over 500 bytes, clients SHOULD pass a Reticulum Resource hash
- * instead of a raw string.
+ * `[0x25, component_name, source]` — an atomic full-source update. Sources
+ * over the peer link MDU travel the upload path; the frame carries the
+ * `{"rns": token}` reference form instead of the raw string.
  *
  * @param {string} componentName Library-namespaced component name.
- * @param {string} source Full source string or RNS resource hash.
+ * @param {SourceOrRef} source Full source string or upload reference.
  * @returns {Uint8Array}
  */
 export function encodeCompWrite(componentName, source) {
   assertName(componentName, CMD_COMP_WRITE, "component_name");
-  if (typeof source !== "string" || source.length === 0) {
-    throw new ProtocolError(
-      "source must be a non-empty string",
-      CMD_COMP_WRITE,
-    );
-  }
-  return MsgPack.encode([CMD_COMP_WRITE, componentName, source]);
+  return MsgPack.encode([
+    CMD_COMP_WRITE,
+    componentName,
+    assertSourceOrRef(source, CMD_COMP_WRITE),
+  ]);
 }
 
 /**
  * Decode a `0x25 CMD_COMP_WRITE`.
  *
  * @param {Uint8Array} bytes
- * @returns {{ cmd: number, componentName: string, source: string }}
+ * @returns {{ cmd: number, componentName: string, source?: string, rnsToken?: string }}
  */
 export function decodeCompWrite(bytes) {
   const frame = MsgPack.decode(bytes);
   expectFrame(frame, CMD_COMP_WRITE, 3);
   assertName(frame[1], CMD_COMP_WRITE, "component_name");
-  if (typeof frame[2] !== "string" || frame[2].length === 0) {
-    throw new ProtocolError(
-      "source must be a non-empty string",
-      CMD_COMP_WRITE,
-    );
-  }
-  return { cmd: CMD_COMP_WRITE, componentName: frame[1], source: frame[2] };
+  const payload = decodeSourceOrRef(frame[2], CMD_COMP_WRITE);
+  return {
+    cmd: CMD_COMP_WRITE,
+    componentName: frame[1],
+    ...(payload.source !== undefined ? { source: payload.source } : {}),
+    ...(payload.rnsToken !== undefined ? { rnsToken: payload.rnsToken } : {}),
+  };
 }
 
 /**
@@ -510,41 +525,128 @@ export function decodeCompSourceReq(bytes) {
 /**
  * Encode a `0x26 CMD_COMP_SOURCE` response:
  * `[0x26, component_name, source]`. A nil source means the runtime holds
- * no source for the component (native or hardware components).
+ * no source for the component (native or hardware components). Sources
+ * over the peer link MDU ride the upload path: the response carries the
+ * `{"rns": token}` reference form instead of the raw string.
  *
- * @param {string} componentName
- * @param {string|null} source
+ * @param {string} componentName Library-namespaced component name.
+ * @param {SourceOrRef|null} source Full source string, upload reference, or nil.
  * @returns {Uint8Array}
  */
 export function encodeCompSourceRes(componentName, source) {
   assertName(componentName, CMD_COMP_SOURCE, "component_name");
-  if (source !== null && (typeof source !== "string" || source.length === 0)) {
-    throw new ProtocolError(
-      "source must be a non-empty string or nil",
-      CMD_COMP_SOURCE,
-    );
+  if (source === null) {
+    return MsgPack.encode([CMD_COMP_SOURCE, componentName, null]);
   }
-  return MsgPack.encode([CMD_COMP_SOURCE, componentName, source ?? null]);
+  return MsgPack.encode([
+    CMD_COMP_SOURCE,
+    componentName,
+    assertSourceOrRef(source, CMD_COMP_SOURCE),
+  ]);
 }
 
 /**
  * Decode a `0x26 CMD_COMP_SOURCE` response.
  *
  * @param {Uint8Array} bytes
- * @returns {{ cmd: number, componentName: string, source: string|null }}
+ * @returns {{ cmd: number, componentName: string, source?: string|null, rnsToken?: string }}
  */
 export function decodeCompSourceRes(bytes) {
   const frame = MsgPack.decode(bytes);
   expectFrame(frame, CMD_COMP_SOURCE, 3);
   assertName(frame[1], CMD_COMP_SOURCE, "component_name");
-  const source = frame[2];
-  if (source !== null && (typeof source !== "string" || source.length === 0)) {
-    throw new ProtocolError(
-      "source must be a non-empty string or nil",
-      CMD_COMP_SOURCE,
-    );
+  if (frame[2] === null) {
+    return { cmd: CMD_COMP_SOURCE, componentName: frame[1], source: null };
   }
-  return { cmd: CMD_COMP_SOURCE, componentName: frame[1], source };
+  const payload = decodeSourceOrRef(frame[2], CMD_COMP_SOURCE);
+  return {
+    cmd: CMD_COMP_SOURCE,
+    componentName: frame[1],
+    ...(payload.source !== undefined ? { source: payload.source } : {}),
+    ...(payload.rnsToken !== undefined ? { rnsToken: payload.rnsToken } : {}),
+  };
+}
+
+/**
+ * Whether a `0x2a` payload is the `{"rns": token}` upload-reference form
+ * (work document #57): a single-key map whose only key is `rns`, with a
+ * non-empty token — never a legitimate schema body, which has schema
+ * vocabulary keys.
+ *
+ * @param {any} value
+ * @returns {boolean}
+ */
+function isUploadRef(value) {
+  return (
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length === 1 &&
+    typeof value.rns === "string" &&
+    value.rns.length > 0
+  );
+}
+
+/**
+ * Validate a source-or-reference payload on encode: a non-empty string,
+ * or a single-key `{"rns": token}` map with a non-empty token.
+ *
+ * @param {SourceOrRef} source
+ * @param {number} opcode
+ * @returns {SourceOrRef} The value as-is when valid.
+ * @throws {ProtocolError}
+ */
+function assertSourceOrRef(source, opcode) {
+  if (typeof source === "string") {
+    if (source.length === 0) {
+      throw new ProtocolError("source must be a non-empty string", opcode);
+    }
+    return source;
+  }
+  if (
+    source &&
+    typeof source === "object" &&
+    typeof source.rns === "string" &&
+    source.rns.length > 0 &&
+    Object.keys(source).length === 1
+  ) {
+    return source;
+  }
+  throw new ProtocolError(
+    "source must be a non-empty string or an {rns: token} upload reference",
+    opcode,
+  );
+}
+
+/**
+ * Interpret a `0x25`/`0x26` wire payload: a string is source, the
+ * `{"rns": token}` map form is an upload reference.
+ *
+ * @param {any} payload
+ * @param {number} opcode
+ * @returns {{ source?: string, rnsToken?: string }}
+ * @throws {ProtocolError}
+ */
+function decodeSourceOrRef(payload, opcode) {
+  if (typeof payload === "string") {
+    if (payload.length === 0) {
+      throw new ProtocolError("source must be a non-empty string", opcode);
+    }
+    return { source: payload };
+  }
+  if (
+    payload &&
+    typeof payload === "object" &&
+    typeof payload.rns === "string" &&
+    payload.rns.length > 0 &&
+    Object.keys(payload).length === 1
+  ) {
+    return { rnsToken: payload.rns };
+  }
+  throw new ProtocolError(
+    "source must be a non-empty string or an {rns: token} upload reference",
+    opcode,
+  );
 }
 /**
  * Compute the `sig_hash` of a component signature: SHA-256 (hex) over
@@ -1118,6 +1220,9 @@ export function encodeSchemaWrite(digest, bodyOrRef) {
         CMD_SCHEMA_WRITE,
       );
     }
+  } else if (isUploadRef(bodyOrRef)) {
+    // Over-MDU bodies travel the upload path; the write carries the
+    // {"rns": token} reference form (work document #57).
   } else if (
     bodyOrRef === null ||
     typeof bodyOrRef !== "object" ||
@@ -1140,7 +1245,7 @@ export function encodeSchemaWrite(digest, bodyOrRef) {
  * Decode a `0x2a CMD_SCHEMA_WRITE`.
  *
  * @param {Uint8Array} bytes
- * @returns {{ cmd: number, digest: string, body: Record<string, any>|null, ref: string|null }}
+ * @returns {{ cmd: number, digest: string, body: Record<string, any>|null, ref?: string, uploadToken?: string }}
  */
 export function decodeSchemaWrite(bytes) {
   const frame = MsgPack.decode(bytes);
@@ -1165,6 +1270,14 @@ export function decodeSchemaWrite(bytes) {
       digest: toHex(digestBytes),
       body: null,
       ref: value,
+    };
+  }
+  if (isUploadRef(value)) {
+    return {
+      cmd: CMD_SCHEMA_WRITE,
+      digest: toHex(digestBytes),
+      body: null,
+      uploadToken: value.rns,
     };
   }
   if (value === null || typeof value !== "object" || Array.isArray(value)) {

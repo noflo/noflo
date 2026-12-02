@@ -21,9 +21,11 @@ import {
   encodeRunCtrl,
   encodeStreamEot,
   encodeStreamOpen,
+  fitsMdu,
   PROCESS_ACTION,
   RUN_ACTION,
 } from "@noflo/fbp-protocol";
+import { MsgPack } from "@reticulum/core";
 
 export {
   PROCESS_ACTION as PROCESS_ACTIONS,
@@ -39,12 +41,22 @@ export class ExecutionClient {
   /** @type {(payload: Uint8Array) => Promise<void>} */
   #send;
 
+  /** @type {((bytes: Uint8Array) => Promise<string>)|undefined} */
+  #upload;
+
+  /** @type {(() => number)|undefined} */
+  #mdu;
+
   /**
    * @param {Object} deps
    * @param {(payload: Uint8Array) => Promise<void>} deps.send - Frame sender over the established link
+   * @param {((bytes: Uint8Array) => Promise<string>)} [deps.upload] - Push bytes to the runtime's upload path, get the token
+   * @param {(() => number)} [deps.mdu] - The peer link's MDU.
    */
-  constructor({ send }) {
+  constructor({ send, upload, mdu }) {
     this.#send = send;
+    this.#upload = upload;
+    this.#mdu = mdu;
   }
 
   /**
@@ -122,7 +134,9 @@ export class ExecutionClient {
   /**
    * Inject one packet into a running network's inport — the remote
    * counterpart of feeding IIPs, and the fbp-spec runner's sequenced
-   * case-input mechanism.
+   * case-input mechanism. Payloads over the peer link's MDU travel the
+   * upload path; the frame carries the `{"rns": token}` reference form
+   * (work document #57).
    *
    * @param {Object} packet
    * @param {number|string|null} [packet.planeId] - nil = main plane
@@ -130,8 +144,15 @@ export class ExecutionClient {
    * @param {any} packet.payload
    * @returns {Promise<void>}
    */
-  injectPacket({ planeId = null, port, payload }) {
-    return this.#send(encodePacketSend({ planeId, port, payload }));
+  async injectPacket({ planeId = null, port, payload }) {
+    const inline = encodePacketSend({ planeId, port, payload });
+    if (!this.#upload || !this.#mdu || fitsMdu(inline, this.#mdu())) {
+      return this.#send(inline);
+    }
+    const token = await this.#upload(MsgPack.encode(payload));
+    return this.#send(
+      encodePacketSend({ planeId, port, payload: { rns: token } }),
+    );
   }
 
   /**

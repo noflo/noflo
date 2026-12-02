@@ -11,6 +11,12 @@ export class FakeLink {
     /** @type {Array<(payload: Uint8Array) => void>} */
     this.dataListeners = [];
     this.teardownCalls = 0;
+    /** The peer link's MDU: tests set it to exercise the carriage. */
+    this.mdu = 431;
+    /** @type {Map<string, Uint8Array>} Uploads pushed via request(UPLOAD_PATH, bytes). */
+    this.uploads = new Map();
+    this.uploadCounter = 0;
+    this.uploadHandler = null;
   }
 
   /**
@@ -51,10 +57,21 @@ export class FakeLink {
   }
 
   /**
+   * The link REQUEST/RESPONSE API: a bare token fetch serves the
+   * resource map; a call with a body pushes to the upload handler (the
+   * runtime's UPLOAD_PATH), which answers the token.
+   *
    * @param {string} hash
+   * @param {Uint8Array|null} [data]
    * @returns {Promise<Uint8Array>}
    */
-  async request(hash) {
+  async request(hash, data = null) {
+    if (data !== null) {
+      if (!this.uploadHandler) {
+        throw new Error(`no upload handler registered for ${hash}`);
+      }
+      return this.uploadHandler(data);
+    }
     const bytes = this.resources.get(hash);
     if (!bytes) {
       throw new Error(`resource not found: ${hash}`);

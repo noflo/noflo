@@ -1,6 +1,11 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- **Oversized-frame carriage** (work document #57): `RuntimeServer` gains the carriage seam — `sendCarried(bytes, context, capability)` sends a frame inline when it fits the peer link MDU and otherwise serves the bytes content-addressed and sends the small `0x33` carrier; `ReticulumBinding` wires the seam and generalizes `serveResource(bytes, { capability })` beyond the `0x12` baseline (fetch-gated per command family instead of hard-coded `GRAPH_READ`). Over-MDU manifests, detail replies, plane listings, process listings, and source reads now ride the carriage on constrained links
+- The upload path (`noflo/upload`): over-MDU client payloads (`0x25` sources, `0x2a` schema bodies, `0x47` packet payloads) ride the Reticulum request body, buffer content-addressed per link (bounded, single-use), and the referencing frame carries the `{"rns": token}` form; `RuntimeServer#resolveUpload` resolves tokens at consumption with the per-command capability gate unchanged. Link close drops the link's buffered uploads
+- Telemetry flushes split into MDU-sized `0x32` chunks (chronological, per-chunk base timestamps) — previously one flush could emit a chunk of up to 4096 buffered events, dozens of packets over the floor
+- Schema `0x29` bundling sizes by the peer MDU (requested digests always answer; bundled closure entries join only while the frame fits) and serves over-MDU bodies as resource-form entries
 
 ## [2.0.0-alpha.15] - 2026-11-30
 ### Fixed

@@ -12,6 +12,7 @@
 /* @ts-self-types="./decode.d.ts" */
 
 import { MsgPack } from "@reticulum/core";
+import { decodeFrameRef } from "./carriage.js";
 import {
   CMD_AUTH_RESPONSE,
   CMD_BREAKPOINT_CLEAR,
@@ -29,6 +30,7 @@ import {
   CMD_CRDT_UP_TO_DATE,
   CMD_CRDT_UPDATE,
   CMD_FLOWTRACE_CHUNK,
+  CMD_FRAME_REF,
   CMD_GET_STATUS,
   CMD_HWM_SET,
   CMD_OP_REJECTED,
@@ -100,7 +102,7 @@ import { decodeAuthResponse } from "./transport.js";
  *   typeof decodeCompWrite | typeof decodeCompInstallReq | typeof decodeCompUpToDate | typeof decodePubsubSub |
  *   typeof decodeFlowtraceChunk | typeof decodeRunCtrl | typeof decodeBreakpointSet |
  *   typeof decodeBreakpointClear | typeof decodeProcessCtrl | typeof decodeProcessListReq |
- *   typeof decodeProcessList | typeof decodeHwmSet
+ *   typeof decodeProcessList | typeof decodeHwmSet | typeof decodeFrameRef
  * >} DecodedFrame
  */
 
@@ -163,6 +165,8 @@ export function decodeFrame(bytes) {
       return decodePubsubSub(bytes);
     case CMD_FLOWTRACE_CHUNK:
       return decodeFlowtraceChunk(bytes);
+    case CMD_FRAME_REF:
+      return decodeFrameRef(bytes);
     case CMD_RUN_CTRL:
       return decodeRunCtrl(bytes);
     case CMD_PACKET_SEND:
