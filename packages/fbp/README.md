@@ -155,6 +155,17 @@ A(a) -> B(b)
 
 An annotation requires a key, a space, a value, and a trailing line break — `# @icon` without a value is just a comment. Only one annotation is recognized per line.
 
+### Case sensitivity
+
+By default, port names are case-sensitive: `DATA` and `Data` are different ports. Process names and components are always matched exactly.
+
+Passing `{ caseSensitive: false }` to `parse()` lowercases all port names — in connections, IIP targets, exports, and the default `IN`/`OUT` — mirroring the reference `fbp` parser's behavior. The chosen mode is reported in the `caseSensitive` field of the parsed graph.
+
+```js
+parse("A(a) Data -> in B(b)", { caseSensitive: false })
+  .connections[0].src.port; // "data"
+```
+
 ## Grammar summary
 
 ```text
