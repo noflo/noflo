@@ -143,6 +143,25 @@ Rules:
 - Any other `key=value` pair is stored as a string: `Node(Comp:label=Main)` produces `{ label: 'Main' }`.
 - Metadata value characters are limited to `[a-zA-Z0-9/_.:-]`.
 
+### Edge metadata
+
+Connections can carry metadata on the arrow itself, between the dash and the arrowhead:
+
+```fbp
+A(a) OUT -(highWaterMark=100)> IN B(b)
+```
+
+The same `key=value` grammar as [metadata](#metadata) applies, including multiple comma-separated entries, bare `routes` values, and the `x`/`y` numeric cast:
+
+```fbp
+A(a) -(queueSize=10,note=drop-oldest)> B(b)
+'8003' -(priority=high)> LISTEN WebServer(HTTP/Server)
+```
+
+Parsed metadata appears as a `metadata` object on the connection; connections without a metadata arrow have no `metadata` property. Spaces inside the metadata block are not allowed.
+
+DSL metadata values are strings (except `x`/`y`, which become numbers). Typing of edge metadata such as `highWaterMark` is applied editor-side from the metadata catalog's JSON Schema declarations, not by the parser.
+
 ### Annotations
 
 Comment lines of the form `# @key value` become graph properties instead of comments. `# @runtime noflo` populates `graph.properties.environment.type`; any other key is stored directly in `properties`:
@@ -175,7 +194,8 @@ export       = ("INPORT=" / "OUTPORT=") node "." port ":" portname
 defaultport  = ("DEFAULT_INPORT=" / "DEFAULT_OUTPORT=") portname
 annotation   = "#" "@" key ws value linebreak
 comment      = "#" (any - linebreak)* linebreak?
-connection   = source "->" connection / destination
+connection   = source arrow connection / destination
+arrow        = "->" / "-(" meta ")" ">"
 source       = bridge / outport / iip
 destination  = inport / bridge
 bridge       = [port] node [port]
@@ -201,7 +221,8 @@ Spaces are significant around ports; `A(a)OUT -> INB(b)` does not parse. Lines c
   },
   "connections": [
     { "src": { "process": "Read", "port": "OUT" }, "tgt": { "process": "Display", "port": "IN" } },
-    { "data": "8003", "tgt": { "process": "WebServer", "port": "LISTEN" } }
+    { "data": "8003", "tgt": { "process": "WebServer", "port": "LISTEN" } },
+    { "src": { "process": "Read", "port": "OUT" }, "tgt": { "process": "Render", "port": "TEMPLATE" }, "metadata": { "highWaterMark": "100" } }
   ],
   "caseSensitive": true
 }

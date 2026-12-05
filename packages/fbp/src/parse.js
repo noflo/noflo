@@ -6,9 +6,11 @@
  * Hand-written recursive-descent parser producing the FBP graph JSON format.
  * Semantically compatible with the reference `fbp` parser, including its
  * acceptance behavior: for every input the reference accepts, the same graph
- * JSON is produced, and reference-rejected inputs are rejected. One deliberate
- * 2.x extension goes beyond the reference: metadata values may carry `.` and
- * `-` (float and negative coordinates), which the reference grammar rejects.
+ * JSON is produced, and reference-rejected inputs are rejected. Two deliberate
+ * 2.x extensions go beyond the reference: metadata values may carry `.` and
+ * `-` (float and negative coordinates, e.g. `Node(Comp:x=10.5,y=-22.5)`), and
+ * edges may carry metadata on the arrow (`A OUT -(key=value)> IN B`), both of
+ * which the reference grammar rejects.
  *
  * @module
  */
@@ -39,6 +41,7 @@ const FAIL = Symbol("parse-fail");
  * @property {GraphPort} [src] Source port of an edge.
  * @property {GraphPort} tgt Target port of an edge or IIP.
  * @property {any} [data] Initial information packet.
+ * @property {Record<string, any>} [metadata] Free-form edge metadata from a `-(key=value)>` arrow.
  */
 
 /**
@@ -103,8 +106,18 @@ const NODE_NAME_RE = /[a-zA-Z_][a-zA-Z0-9_-]*/y;
 const PORT_NAME_RE = /[a-zA-Z_][a-zA-Z.0-9_]*/y;
 const PORT_INDEX_RE = /\[([0-9]+)\]/y;
 const COMPONENT_RE = /\(([a-zA-Z/\-0-9_]*)(?::([a-zA-Z/=_,.0-9-]+))?\)/y;
+const EDGE_ARROW_RE = /-\(([a-zA-Z/=_,.0-9-]+)\)>/y;
 const ANNOTATION_KEY_RE = /[a-zA-Z0-9\-_]+/y;
 const ANNOTATION_VALUE_RE = /[a-zA-Z0-9\-_ .]+/y;
+
+/**
+ * Fragment key carrying edge metadata parsed from a `-(key=value)>` arrow.
+ * Interleaved into the edge fragment stream and attached to the next paired
+ * connection in `processEdges`.
+ *
+ * @type {symbol}
+ */
+const EDGE_META = Symbol("edge-meta");
 
 /**
  * Parse a .fbp program into an FBP graph JSON object.
@@ -212,6 +225,8 @@ class FbpParser {
   /**
    * Pairs flattened edge fragments into connections, mirroring the reference
    * implementation's traversal, including which fragments get dropped.
+   * Metadata fragments from `-(key=value)>` arrows attach to the next
+   * connection completed after them.
    *
    * @returns {GraphConnection[]}
    */
@@ -219,15 +234,27 @@ class FbpParser {
     const flats = flatten(this.edges);
     /** @type {GraphConnection[]} */
     const grouped = [];
-    for (let i = 1; i < flats.length; i++) {
-      const previous = flats[i - 1];
-      const current = flats[i];
-      const previousIsSource =
-        previous.src !== undefined || previous.data !== undefined;
-      if (previousIsSource && current.tgt !== undefined) {
-        previous.tgt = current.tgt;
-        grouped.push(previous);
-        i++;
+    /** @type {Record<string, any> | null} */
+    let pendingMetadata = null;
+    /** @type {GraphConnection | null} */
+    let source = null;
+    for (const fragment of flats) {
+      if (fragment[EDGE_META] !== undefined) {
+        pendingMetadata = fragment[EDGE_META];
+        continue;
+      }
+      if (fragment.tgt !== undefined && source !== null) {
+        source.tgt = fragment.tgt;
+        if (pendingMetadata !== null) {
+          source.metadata = pendingMetadata;
+          pendingMetadata = null;
+        }
+        grouped.push(source);
+        source = null;
+        continue;
+      }
+      if (fragment.src !== undefined || fragment.data !== undefined) {
+        source = fragment;
       }
     }
     return grouped;
@@ -395,7 +422,8 @@ class FbpParser {
   // ------------------------------------------------------------------
 
   /**
-   * `connection = source "->" connection / destination`.
+   * `connection = source arrow connection / destination`, where an arrow is
+   * either `->` or the metadata-carrying `-(key=value)>`.
    *
    * @returns {any | typeof FAIL}
    */
@@ -404,12 +432,25 @@ class FbpParser {
     const source = this.parseSource();
     if (source !== FAIL) {
       this.skipSpaces();
-      if (this.matchString("->")) {
-        this.skipSpaces();
-        const rest = this.parseConnection();
-        if (rest !== FAIL) {
-          return [source, rest];
+      /** @type {Record<string, any> | null} */
+      let metadata = null;
+      if (!this.matchString("->")) {
+        const arrowStart = this.pos;
+        const match = this.matchRegex(EDGE_ARROW_RE);
+        if (match === null) {
+          this.pos = arrowStart;
+          this.fail("'->'");
+          this.pos = start;
+          return this.parseDestination();
         }
+        metadata = parseMetaEntries(match[1]);
+      }
+      this.skipSpaces();
+      const rest = this.parseConnection();
+      if (rest !== FAIL) {
+        return metadata
+          ? [source, { [EDGE_META]: metadata }, rest]
+          : [source, rest];
       }
     }
     this.pos = start;
@@ -708,23 +749,9 @@ class FbpParser {
       this.nodes[nodeName].component = component.comp;
     }
     if (component.meta) {
-      /** @type {Record<string, any>} */
-      const metadata = {};
-      for (const entry of component.meta) {
-        const parts = entry.split("=");
-        let key = parts[0];
-        /** @type {string | number} */
-        let value = parts[1];
-        if (parts.length === 1) {
-          key = "routes";
-          value = parts[0];
-        }
-        if (key === "x" || key === "y") {
-          value = parseFloat(/** @type {string} */ (value));
-        }
-        metadata[key] = value;
-      }
-      this.nodes[nodeName].metadata = metadata;
+      this.nodes[nodeName].metadata = parseMetaEntries(
+        component.meta.join(","),
+      );
     }
   }
 
@@ -993,4 +1020,32 @@ function flatten(array) {
     }
   }
   return result;
+}
+
+/**
+ * Parses comma-separated `key=value` metadata entries from the shared
+ * component-declaration and edge-arrow grammar. A bare value without `=`
+ * becomes the legacy `routes` key, and `x`/`y` values are cast to numbers.
+ *
+ * @param {string} entries
+ * @returns {Record<string, any>}
+ */
+function parseMetaEntries(entries) {
+  /** @type {Record<string, any>} */
+  const metadata = {};
+  for (const entry of entries.split(",")) {
+    const parts = entry.split("=");
+    let key = parts[0];
+    /** @type {string | number} */
+    let value = parts[1];
+    if (parts.length === 1) {
+      key = "routes";
+      value = parts[0];
+    }
+    if (key === "x" || key === "y") {
+      value = parseFloat(/** @type {string} */ (value));
+    }
+    metadata[key] = value;
+  }
+  return metadata;
 }

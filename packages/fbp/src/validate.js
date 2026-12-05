@@ -135,6 +135,13 @@ export function validateSchema(graph) {
       if (hasSource && !isValidPort(connection.src)) {
         errors.push("connection src must have string process and port");
       }
+      if (
+        connection.metadata !== undefined &&
+        (typeof connection.metadata !== "object" ||
+          connection.metadata === null)
+      ) {
+        errors.push("connection metadata must be an object");
+      }
     }
   }
   const directions = /** @type {const} */ (["inports", "outports"]);

@@ -9,9 +9,12 @@
  *
  * The DSL is a lossy surface: groups have no DSL representation, and
  * metadata values are limited to what the syntax can carry (`x`/`y`
- * numbers and simple scalar strings). Everything else round-trips:
- * nodes with components, edges with port indexes, IIPs, and exports
- * survive a `toFBP`/`parse` cycle with identical semantics.
+ * numbers and simple scalar strings, on nodes as well as edges). Values
+ * re-parse as strings (except `x`/`y` coordinates): numeric edge metadata
+ * like a high-water mark is re-typed by the metadata-catalog layer. Everything
+ * else round-trips: nodes with components, edges with port indexes and edge
+ * metadata, IIPs, and exports survive a `toFBP`/`parse` cycle with identical
+ * semantics.
  *
  * @module @noflo/fbp
  * @example
@@ -99,6 +102,31 @@ function renderMetadata(metadata) {
 }
 
 /**
+ * Render the arrow between edge endpoints: `->`, or `-(key=value)>` when the
+ * edge carries expressible metadata. Expressible values: strings from the safe
+ * character set, plus finite numbers (re-typed by the metadata-catalog layer on
+ * re-parse, except `x`/`y` coordinates, which parse back as numbers).
+ *
+ * @param {Object<string, any>|undefined} metadata
+ * @returns {string}
+ */
+function renderArrow(metadata) {
+  if (!metadata) {
+    return "->";
+  }
+  const entries = Object.entries(metadata)
+    .filter(([, value]) => {
+      if (typeof value === "number") {
+        return Number.isFinite(value);
+      }
+      return typeof value === "string" && SAFE_META_VALUE.test(value);
+    })
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([key, value]) => `${key}=${value}`);
+  return entries.length > 0 ? `-(${entries.join(",")})>` : "->";
+}
+
+/**
  * Render an IIP data literal: strings quoted (with `'` escaped), other
  * JSON-able values as JSON.
  *
@@ -180,7 +208,7 @@ export function toFBP(graph) {
   });
   for (const edge of sortedEdges) {
     lines.push(
-      `${edge.from.node}${renderComponent(nodes, declared, edge.from.node)} ${renderPort(edge.from)} -> ${renderPort(edge.to)} ${edge.to.node}${renderComponent(nodes, declared, edge.to.node)}`,
+      `${edge.from.node}${renderComponent(nodes, declared, edge.from.node)} ${renderPort(edge.from)} ${renderArrow(edge.metadata)} ${renderPort(edge.to)} ${edge.to.node}${renderComponent(nodes, declared, edge.to.node)}`,
     );
   }
 
