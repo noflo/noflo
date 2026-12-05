@@ -141,6 +141,7 @@ function valueLength(bytes, offset, depth) {
         depth,
         readUint(bytes, offset, 2),
         1,
+        2,
       ); // array 16
     case 0xdd:
       return containerLength(
@@ -149,6 +150,7 @@ function valueLength(bytes, offset, depth) {
         depth,
         readUint(bytes, offset, 4),
         1,
+        4,
       ); // array 32
     case 0xde:
       return containerLength(
@@ -156,6 +158,7 @@ function valueLength(bytes, offset, depth) {
         offset,
         depth,
         readUint(bytes, offset, 2),
+        2,
         2,
       ); // map 16
     case 0xdf:
@@ -165,6 +168,7 @@ function valueLength(bytes, offset, depth) {
         depth,
         readUint(bytes, offset, 4),
         2,
+        4,
       ); // map 32
     default:
       throw new ProtocolError(
@@ -214,11 +218,15 @@ function extLength(bytes, offset, headerBytes) {
  * @param {number} depth
  * @param {number} count Element (or pair) count from the header.
  * @param {number} stride 1 for arrays, 2 for maps (key + value per pair).
+ * @param {number} headerBytes Width of the length prefix after the marker:
+ *   0 for the fix forms (marker only), 2 for array16/map16, 4 for
+ *   array32/map32. The element walk must start past the whole header —
+ *   for the length-prefixed forms the prefix bytes are not elements.
  * @returns {[number, number]}
  */
-function containerLength(bytes, offset, depth, count, stride) {
-  let consumed = 1;
-  let cursor = offset + 1;
+function containerLength(bytes, offset, depth, count, stride, headerBytes = 0) {
+  let consumed = 1 + headerBytes;
+  let cursor = offset + 1 + headerBytes;
   for (let i = 0; i < count * stride; i++) {
     const [length] = valueLength(bytes, cursor, depth + 1);
     consumed += length;

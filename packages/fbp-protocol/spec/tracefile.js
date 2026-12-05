@@ -78,6 +78,29 @@ describe("frame splitting", () => {
       ProtocolError,
     );
   });
+
+  it("walks length-prefixed containers past the fixarray boundary", () => {
+    // array16/map16/array32/map32 carry a length prefix after the marker;
+    // the walker must skip the prefix, not consume it as elements
+    const values = [
+      MsgPack.encode(Array.from({ length: 16 }, (_, i) => i)),
+      MsgPack.encode(Array.from({ length: 17 }, (_, i) => `item${i}`)),
+      MsgPack.encode(new Map(Array.from({ length: 16 }, (_, i) => [i, i]))),
+      MsgPack.encode(Array.from({ length: 70000 }, (_, i) => i & 0xff)),
+      MsgPack.encode(new Map(Array.from({ length: 70000 }, (_, i) => [i, i]))),
+    ];
+    const all = values.reduce((acc, value) => {
+      const out = new Uint8Array(acc.byteLength + value.byteLength);
+      out.set(acc, 0);
+      out.set(value, acc.byteLength);
+      return out;
+    }, new Uint8Array(0));
+    const frames = splitMsgpackFrames(all);
+    assert.equal(frames.length, values.length);
+    frames.forEach((frame, i) => {
+      assert.deepEqual(MsgPack.decode(frame), MsgPack.decode(values[i]));
+    });
+  });
 });
 
 describe("trace snapshot frame", () => {
@@ -173,6 +196,33 @@ describe("trace file assembly and parsing", () => {
     for (const decoded of parsed.chunks) {
       assert.equal(decoded.cmd, CMD_FLOWTRACE_CHUNK);
     }
+  });
+
+  it("round-trips a chunk with more than 15 events (array16 events array)", () => {
+    // A runtime flush is not bounded by msgpack's fixarray limit: a chunk
+    // carrying 16+ events encodes its events array as array16, and the
+    // frame walker must still split the file correctly.
+    const events = Array.from({ length: 40 }, (_, i) => ({
+      timeDeltaMs: i,
+      eventType: EVENT_TYPE.ACTIVATION_BEGIN,
+      payload: [`node${i % 4}`, 1],
+    }));
+    const chunk = encodeFlowtraceChunk({
+      subId: 0,
+      planeId: null,
+      baseTimestampMs: 1000,
+      events,
+    });
+    const file = assembleTraceFile({
+      runtimeMetadata: { name: "burst-runtime", kind: "uxnflo-level0" },
+      graphDefinition: { nodes: [{ id: "node0" }], edges: [] },
+      chunks: [chunk],
+      timestampMs: 1000,
+    });
+    const parsed = readTraceFile(file);
+    assert.equal(parsed.chunks.length, 1);
+    assert.equal(parsed.chunks[0].events.length, 40);
+    assert.deepEqual(parsed.chunks[0].events[39].payload, ["node3", 1]);
   });
 
   it("parses a file assembled from raw concatenation, the append-only way", () => {
