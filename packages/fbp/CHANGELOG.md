@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- Package README with a full `.fbp` language reference (processes, connections, array ports, IIPs, exports, metadata, annotations)
 
 ## [2.0.0-alpha.16] - 2026-12-02
 
