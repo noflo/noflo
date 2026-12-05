@@ -8,9 +8,10 @@
  *
  * Semantically compatible with the reference `fbp` parser: for every input the
  * reference accepts, the same graph JSON is produced, and reference-rejected
- * inputs are rejected. One deliberate 2.x extension goes beyond the reference:
+ * inputs are rejected. Two deliberate 2.x extensions go beyond the reference:
  * metadata values may carry `.` and `-` (float and negative coordinates, e.g.
- * `Node(Comp:x=10.5,y=-22.5)`), which the reference grammar rejects.
+ * `Node(Comp:x=10.5,y=-22.5)`), and edges may carry metadata on the arrow
+ * (`A OUT -(key=value)> IN B`), which the reference grammar rejects.
  * Unlike the reference parser this package defaults to `caseSensitive: true`
  * and tolerates being called without an options argument.
  *

@@ -143,6 +143,25 @@ Rules:
 - Any other `key=value` pair is stored as a string: `Node(Comp:label=Main)` produces `{ label: 'Main' }`.
 - Metadata value characters are limited to `[a-zA-Z0-9/_.:-]`.
 
+### Edge metadata
+
+Connections can carry metadata on the arrow itself, between the dash and the arrowhead:
+
+```fbp
+A(a) OUT -(highWaterMark=100)> IN B(b)
+```
+
+The same `key=value` grammar as [metadata](#metadata) applies, including multiple comma-separated entries and bare `routes` values:
+
+```fbp
+A(a) -(queueSize=10,note=drop-oldest)> B(b)
+'8003' -(priority=high)> LISTEN WebServer(HTTP/Server)
+```
+
+Parsed metadata appears as a `metadata` object on the connection; connections without a metadata arrow have no `metadata` property. Spaces inside the metadata block are not allowed.
+
+DSL metadata values are strings, except for the known numeric keys — `x`, `y`, `ui.x`, `ui.y`, and `highWaterMark` — which are cast to numbers so the core resolver can use them directly. Typing of any other edge metadata is applied editor-side from the metadata catalog's JSON Schema declarations, not by the parser.
+
 ### Annotations
 
 Comment lines of the form `# @key value` become graph properties instead of comments. `# @runtime noflo` populates `graph.properties.environment.type`; any other key is stored directly in `properties`:
@@ -155,6 +174,17 @@ A(a) -> B(b)
 
 An annotation requires a key, a space, a value, and a trailing line break — `# @icon` without a value is just a comment. Only one annotation is recognized per line.
 
+### Case sensitivity
+
+By default, port names are case-sensitive: `DATA` and `Data` are different ports. Process names and components are always matched exactly.
+
+Passing `{ caseSensitive: false }` to `parse()` lowercases all port names — in connections, IIP targets, exports, and the default `IN`/`OUT` — mirroring the reference `fbp` parser's behavior. The chosen mode is reported in the `caseSensitive` field of the parsed graph.
+
+```js
+parse("A(a) Data -> in B(b)", { caseSensitive: false })
+  .connections[0].src.port; // "data"
+```
+
 ## Grammar summary
 
 ```text
@@ -164,7 +194,8 @@ export       = ("INPORT=" / "OUTPORT=") node "." port ":" portname
 defaultport  = ("DEFAULT_INPORT=" / "DEFAULT_OUTPORT=") portname
 annotation   = "#" "@" key ws value linebreak
 comment      = "#" (any - linebreak)* linebreak?
-connection   = source "->" connection / destination
+connection   = source arrow connection / destination
+arrow        = "->" / "-(" meta ")" ">"
 source       = bridge / outport / iip
 destination  = inport / bridge
 bridge       = [port] node [port]
@@ -190,7 +221,8 @@ Spaces are significant around ports; `A(a)OUT -> INB(b)` does not parse. Lines c
   },
   "connections": [
     { "src": { "process": "Read", "port": "OUT" }, "tgt": { "process": "Display", "port": "IN" } },
-    { "data": "8003", "tgt": { "process": "WebServer", "port": "LISTEN" } }
+    { "data": "8003", "tgt": { "process": "WebServer", "port": "LISTEN" } },
+    { "src": { "process": "Read", "port": "OUT" }, "tgt": { "process": "Render", "port": "TEMPLATE" }, "metadata": { "highWaterMark": "100" } }
   ],
   "caseSensitive": true
 }
