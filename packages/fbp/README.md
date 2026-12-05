@@ -151,7 +151,7 @@ Connections can carry metadata on the arrow itself, between the dash and the arr
 A(a) OUT -(highWaterMark=100)> IN B(b)
 ```
 
-The same `key=value` grammar as [metadata](#metadata) applies, including multiple comma-separated entries, bare `routes` values, and the `x`/`y` numeric cast:
+The same `key=value` grammar as [metadata](#metadata) applies, including multiple comma-separated entries and bare `routes` values:
 
 ```fbp
 A(a) -(queueSize=10,note=drop-oldest)> B(b)
@@ -160,7 +160,7 @@ A(a) -(queueSize=10,note=drop-oldest)> B(b)
 
 Parsed metadata appears as a `metadata` object on the connection; connections without a metadata arrow have no `metadata` property. Spaces inside the metadata block are not allowed.
 
-DSL metadata values are strings (except `x`/`y`, which become numbers). Typing of edge metadata such as `highWaterMark` is applied editor-side from the metadata catalog's JSON Schema declarations, not by the parser.
+DSL metadata values are strings, except for the known numeric keys — `x`, `y`, `ui.x`, `ui.y`, and `highWaterMark` — which are cast to numbers so the core resolver can use them directly. Typing of any other edge metadata is applied editor-side from the metadata catalog's JSON Schema declarations, not by the parser.
 
 ### Annotations
 

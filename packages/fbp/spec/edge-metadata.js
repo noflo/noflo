@@ -14,9 +14,9 @@ import { parse, toFBP } from "../src/index.js";
 
 describe("edge metadata: parse", () => {
   it("parses edge metadata into connection.metadata", () => {
-    const graph = parse("A(a) OUT -(highWaterMark=100)> IN B(b)");
+    const graph = parse("A(a) OUT -(queueSize=100)> IN B(b)");
     assert.deepEqual(graph.connections[0].metadata, {
-      highWaterMark: "100",
+      queueSize: "100",
     });
   });
 
@@ -39,6 +39,22 @@ describe("edge metadata: parse", () => {
   it("x and y values parse as numbers, like node metadata", () => {
     const graph = parse("A(a) -(x=10.5,y=-2)> B(b)");
     assert.deepEqual(graph.connections[0].metadata, { x: 10.5, y: -2 });
+  });
+
+  it("casts highWaterMark to a number for the core resolver", () => {
+    const graph = parse("A(a) -(highWaterMark=1)> B(b)");
+    assert.deepEqual(graph.connections[0].metadata, { highWaterMark: 1 });
+    assert.equal(typeof graph.connections[0].metadata.highWaterMark, "number");
+  });
+
+  it("casts namespaced ui.x and ui.y to numbers", () => {
+    const graph = parse("A(Comp:ui.x=10.5,ui.y=-2) -> B(b)");
+    assert.deepEqual(graph.processes.A.metadata, { "ui.x": 10.5, "ui.y": -2 });
+  });
+
+  it("keeps unknown number-shaped values as strings", () => {
+    const graph = parse("A(a) -(version=1.2)> B(b)");
+    assert.deepEqual(graph.connections[0].metadata, { version: "1.2" });
   });
 
   it("parses a bare value as the routes key", () => {

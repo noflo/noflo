@@ -1023,9 +1023,23 @@ function flatten(array) {
 }
 
 /**
+ * Metadata keys whose DSL string values are cast to numbers, mirroring the
+ * metadata catalog's declarations (`x`/`y` and their namespaced `ui.*` forms
+ * are positional coordinates, `runtime.highWaterMark` is an edge integer)
+ * without loading catalog machinery in the parser. The remaining catalog keys
+ * are strings (`ui.route`) or arrays/objects (`ui.routePoints`, the
+ * `noflo.*` port-behavior keys), which the DSL value charset cannot express.
+ *
+ * @type {ReadonlySet<string>}
+ */
+const NUMERIC_META_KEYS = new Set(["x", "y", "highWaterMark", "ui.x", "ui.y"]);
+
+/**
  * Parses comma-separated `key=value` metadata entries from the shared
  * component-declaration and edge-arrow grammar. A bare value without `=`
- * becomes the legacy `routes` key, and `x`/`y` values are cast to numbers.
+ * becomes the legacy `routes` key, and known numeric keys are cast to
+ * numbers; every other value stays a string, with typing applied editor-side
+ * from the metadata catalog.
  *
  * @param {string} entries
  * @returns {Record<string, any>}
@@ -1042,7 +1056,7 @@ function parseMetaEntries(entries) {
       key = "routes";
       value = parts[0];
     }
-    if (key === "x" || key === "y") {
+    if (NUMERIC_META_KEYS.has(key)) {
       value = parseFloat(/** @type {string} */ (value));
     }
     metadata[key] = value;
