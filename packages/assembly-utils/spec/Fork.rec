@@ -1,0 +1,10 @@
+%rec: FbpSpec
+Topic: assembly-utils/Fork
+Fixture: INPORT=fork.in:in; OUTPORT=fork.out[0]:one; OUTPORT=fork.out[1]:two; fork(assembly-utils/Fork)
+
+Case: with a single packet
+Send-in: {"data":"foo","errors":[]}
+Expect-one: path $.errors equals []
+Expect-one: path $.data foo
+Expect-two: path $.errors equals []
+Expect-two: path $.data foo

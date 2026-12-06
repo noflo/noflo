@@ -12,14 +12,15 @@ import noflo from "@noflo/noflo";
 const baseDir = fileURLToPath(new URL("../", import.meta.url));
 
 // fbp-spec is the preferred test format for components (work document
-// #36); the YAML suites run through the monorepo runner in-process
+// #36); the recfile datasheet suites (work document #58) run through the
+// monorepo runner in-process
 const registry = await createNodeModulesRegistry(baseDir, {});
 const loader = new noflo.ComponentLoader({ registry });
 
 // Discover the YAML suites so new ones are picked up without edits
 const suiteDir = fileURLToPath(new URL("../spec/", import.meta.url));
 const suiteNames = readdirSync(suiteDir)
-  .filter((name) => name.endsWith(".yaml"))
+  .filter((name) => name.endsWith(".rec"))
   .sort();
 
 // Load every suite before registering: node:test drops describes that are

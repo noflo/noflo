@@ -25,7 +25,8 @@
     "jsonpath-plus": "^11.2.0"
   },
   "bin": {
-    "fbp-spec-runner": "src/cli.js"
+    "fbp-spec-runner": "src/cli.js",
+    "fbp-spec-to-rec": "src/convert.js"
   },
   "exports": {
     ".": "./src/cli.js",
@@ -33,7 +34,9 @@
     "./network": "./src/network.js",
     "./assertions": "./src/assertions.js",
     "./loader": "./src/loader.js",
-    "./fixture": "./src/fixture.js"
+    "./fixture": "./src/fixture.js",
+    "./datasheet": "./src/datasheet.js",
+    "./convert": "./src/convert.js"
   },
   "files": [
     "src",

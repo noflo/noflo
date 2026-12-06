@@ -1,0 +1,7 @@
+%rec: FbpSpec
+Topic: Repeat
+Fixture: Testee(Repeat)
+
+Case: sending through a fixture graph
+Send-in: through the graph
+Expect-out: through the graph

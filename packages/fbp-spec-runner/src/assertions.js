@@ -66,6 +66,32 @@ const operators = {
       `Failed on port ${portName}: expected ${JSON.stringify(actual)} to be below ${expected}`,
     );
   },
+  /**
+   * Approximate numeric equality: the actual value must be a finite
+   * number within `epsilon` of `value`. Declared profile addition for the
+   * recfile datasheets (work document #58 item 4): the motivating case is
+   * float-tolerant DSP-style assertions, where `equals`'s exact
+   * deepStrictEqual float comparison is unsuitable.
+   */
+  approx(actual, expected, portName) {
+    const { value, epsilon } = expected ?? {};
+    assert.ok(
+      typeof value === "number" && Number.isFinite(value),
+      `Failed on port ${portName}: the approx expectation must carry a finite 'value'`,
+    );
+    assert.ok(
+      typeof epsilon === "number" && epsilon >= 0,
+      `Failed on port ${portName}: the approx expectation must carry a non-negative 'epsilon'`,
+    );
+    assert.ok(
+      typeof actual === "number" && Number.isFinite(actual),
+      `Failed on port ${portName}: expected a finite number, got ${JSON.stringify(actual)}`,
+    );
+    assert.ok(
+      Math.abs(actual - value) <= epsilon,
+      `Failed on port ${portName}: expected ${actual} to be within ${epsilon} of ${value}`,
+    );
+  },
   type(actual, expected, portName) {
     assert.strictEqual(
       typeName(actual),

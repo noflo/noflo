@@ -1,0 +1,10 @@
+{
+  "topic": "Repeat",
+  "cases": [
+    {
+      "name": "smooths noisy voltage spikes",
+      "inputs": [{ "in": 12 }, { "in": 16 }],
+      "expect": [{}, { "out": { "approx": { "value": 14, "epsilon": 0.01 } } }]
+    }
+  ]
+}
