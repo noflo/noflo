@@ -1,0 +1,23 @@
+%rec: FbpSpec
+Topic: assembly-utils/ComparePath
+
+Case: with an object containing a passing value
+Send-path: $.guide.answer
+Send-comparison: 41
+Send-operator: >
+Send-in: {"errors":[],"guide":{"answer":42}}
+Expect-pass: path $.guide.answer 42
+
+Case: with an object containing a failing value
+Send-path: $.guide.answer
+Send-comparison: 41
+Send-operator: <
+Send-in: {"errors":[],"guide":{"answer":42}}
+Expect-fail: path $.guide.answer 42
+
+Case: with an unresolvable JSONPath
+Send-path: $$.guide.answer
+Send-comparison: 41
+Send-operator: <
+Send-in: {"errors":[],"guide":{"answer":42}}
+Expect-fail: path $.guide.answer 42

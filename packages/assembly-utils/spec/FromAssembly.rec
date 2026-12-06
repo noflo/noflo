@@ -1,0 +1,10 @@
+%rec: FbpSpec
+Topic: assembly-utils/FromAssembly
+
+Case: with a assembly message without errors
+Send-in: {"errors":[],"data":42}
+Expect-out: path $.data 42
+
+Case: with a assembly message containing errors
+Send-in: {"errors":[{"message":"Foo"}],"data":42}
+Expect-Error: path $.message Foo

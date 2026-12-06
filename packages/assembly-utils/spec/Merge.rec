@@ -1,0 +1,35 @@
+%rec: FbpSpec
+Topic: assembly-utils/Merge
+Fixture: INPORT=merge.in[0]:one; INPORT=merge.in[1]:two; OUTPORT=merge.out:out; merge(assembly-utils/Merge)
+
+Case: with a two different packets
+Send-one: {"data1":"foo","errors":[]}
+Send-two: {"data2":"bar","errors":[]}
+Expect-out: path $.errors equals []
+Expect-out: path $.data1 foo
+Expect-out: path $.data2 bar
+
+Case: with a two packets with overlapping keys
+Send-one: {"data":"foo","errors":[]}
+Send-two: {"data":"bar","errors":[]}
+Expect-out: path $.errors equals []
+Expect-out: path $.data foo
+
+Case: with a two packets with overlapping keys in reverse order
+Send-two: {"data":"bar","errors":[]}
+Send-one: {"data":"foo","errors":[]}
+Expect-out: path $.errors equals []
+Expect-out: path $.data foo
+
+Case: with error in a packet
+Send-one: {"data":"foo","errors":[]}
+Send-two: {"data":"bar","errors":[{"message":"hello world"}]}
+Expect-out: path $.errors[0].message hello world
+Expect-out: path $.data foo
+
+Case: with error in both packets
+Send-one: {"data":"foo","errors":[{"message":"hello world"}]}
+Send-two: {"data":"bar","errors":[{"message":"hei maailma"}]}
+Expect-out: path $.errors[0].message hello world
+Expect-out: path $.errors[1].message hei maailma
+Expect-out: path $.data foo

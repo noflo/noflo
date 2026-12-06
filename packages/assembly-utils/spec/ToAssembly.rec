@@ -1,0 +1,11 @@
+%rec: FbpSpec
+Topic: assembly-utils/ToAssembly
+
+Case: with an input value
+Send-in: 42
+Expect-out: path $.data 42
+Expect-out: path $.errors equals []
+
+Case: with an error
+Send-error: {"message":"Foo"}
+Expect-out: path $.errors[0].message Foo
