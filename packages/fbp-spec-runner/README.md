@@ -4,23 +4,67 @@ In-process test runner for [fbp-spec](https://github.com/noflo/fbp-spec) testsui
 
 Unlike the reference `fbp-spec` runner, which drives a running FBP runtime over the runtime protocol, this runner instantiates components and graphs directly in memory. There is no external runtime to start, no network overhead, and no dependency on Mocha, Chai, or the registry-based tooling chain. Suites produce standard TAP output via `node:test`.
 
-## Usage
+## Writing suites: recfile datasheets
 
-```shell
-npx @noflo/fbp-spec-runner --base-dir . spec/*.yaml
+The canonical suite format is the **recfile datasheet** (`.rec`) — a [Volvelle Recfile](https://github.com/noflo/noflo) whose `Case` records describe one component's behavior. A datasheet is a component's data sheet: the `Fixture` line is the pinout, each case is a behavior-table row, and `Topic` is the catalog entry. The specification is the test, so it cannot rot.
+
+```rec
+%rec: FbpSpec
+Topic: math/LowPass
+
+Case: Smooths noisy voltage spikes
+Send-alpha: 0.5
+Send-in: 12.0
+Send-in: 16.0
+Expect-out: approx 14.0 +/- 0.01
+
+Case: Rejects NaN samples
+Send-in: NaN
+Expect-Error: invalid_number
 ```
 
-The runner discovers components from the project under test using the [Node.js component registry](../loader-node/) (the `noflo` metadata in `package.json` and component sources under `components/`). `--base-dir` sets the project root; positional arguments are fbp-spec suite files (`.yaml` or `.json`).
+The grammar is one page:
+
+- The file starts with the `%rec: FbpSpec` descriptor, then file-level fields inherited by every case: `Topic` (required — the component under test), `Fixture`, `Skip`, `Timeout`. Lines starting with `#` are comments; blank lines separate records.
+- `Case: <name>` opens a case.
+- `Send-<Port>: <value>` sends a packet to a port (name verbatim). Consecutive `Send-` lines form one step's port map. Repeating a port, or sending after an expectation, starts the next step — successive packets to a port are successive steps, which is what makes testing stateful components possible.
+- `Expect-<Port>: [predicate] <value>` asserts on the step's packet on that port. The predicate is `equals` when omitted; the vocabulary is `equals`, `approx <value> +/- <epsilon>`, `above`, `below`, `type`, `contains`, `haveKeys`, `includeKeys`, `noterror`, `envelope <code>`, and `path <jsonpath> <predicate> <value>`. Multiple `Expect-` lines on the same port AND, applying to the same packet. A bare `[]` is the silence expectation: the port must receive no data during the step.
+- `Expect-Error: <code>` expects the error port to carry the standard 3-element error envelope with that code.
+- `Skip: <reason>` and `Timeout: <ms>` work at file and case level.
+
+Values are JSON when they parse as JSON, else bareword strings; `NaN`, `Infinity` and `-Infinity` are explicit literals. The `Fixture` field is one-line `.fbp` with `;` as the statement separator; a bare single-process fixture like `Fixture: Testee(Repeat)` expands with default exports `Testee.in:in` and `Testee.out:out`:
+
+```rec
+%rec: FbpSpec
+Topic: Repeat
+Fixture: Testee(Repeat)
+
+Case: Passes a string through unchanged
+Send-in: hello world
+Expect-out: hello world
+```
+
+Semantically, a case is the projection of one fixture execution's event stream to the fixture boundary, grouped into steps — the same telemetry vocabulary Flowtrace records, filtered to intent. Port names are case-sensitive; with no `Fixture` field, sends and expectations address the `Topic` component's own ports.
+
+Datasheets parse with no dependencies beyond the language core — the same vectors pin the rec→JSON compilation for cross-implementation readers such as MicroFlo's native evaluator.
+
+## Running suites
+
+```shell
+npx @noflo/fbp-spec-runner --base-dir . spec
+```
+
+The runner discovers components from the project under test using the [Node.js component registry](../loader-node/) (the `noflo` metadata in `package.json` and component sources under `components/`). `--base-dir` sets the project root; positional arguments are suite files or directories (`.rec`, `.yaml`, `.json`).
 
 Exit code is non-zero when any test case fails, and the output is plain `node:test` TAP, so it integrates with any test reporter or CI system.
 
 ## Supported fbp-spec features
 
-- YAML suites (including multi-suite files separated by `---`) and JSON suites
+- Recfile datasheet suites (`.rec`), YAML suites (including multi-suite files separated by `---`), and JSON suites
 - Suites with no `fixture`, running against the `topic` component directly
 - Explicit fixture graphs, both `type: json` (FBP graph JSON) and `type: fbp` (FBP DSL source)
 - Pairwise input/expect sequences for testing stateful components
-- The full expectation operator vocabulary: `equals`, `above`, `below`, `type`, `haveKeys`, `includeKeys`, `contains`, `noterror`, with JSONPath targeting via `path`
+- The full expectation operator vocabulary: `equals`, `approx`, `above`, `below`, `type`, `haveKeys`, `includeKeys`, `contains`, `noterror`, the volvelle `envelope` operator, silence expectations, with JSONPath targeting via `path`
 - Suite- and case-level `skip` and `timeout` (default 2000ms)
 
 As in the reference runner, a data packet arriving on a port named `error` fails the case unless the case expects data on that port.
@@ -39,15 +83,16 @@ The modules are published to [JSR](https://jsr.io/@noflo/fbp-spec-runner) and ca
 ```js
 import { compileSpecFiles } from "@noflo/fbp-spec-runner/compiler";
 
-compileSpecFiles(["spec/*.yaml"], { baseDir: "." });
+compileSpecFiles(["spec"], { baseDir: "." });
 ```
 
 - `./compiler` — compiles suites into `node:test` suites
 - `./network` — deterministic in-process test case execution
 - `./fixture` — fixture graph resolution for explicit `json`/`fbp` fixtures
-- `./loader` — YAML/JSON suite loading and validation
+- `./loader` — datasheet, YAML and JSON suite loading and validation
+- `./datasheet` — recfile datasheet parsing (`parseDatasheet`)
 - `./assertions` — expectation operator evaluation
 
 ## Vendored dependencies
 
-To keep the runner durable against upstream registry changes, the JSONPath (`jsonpath-plus`) and YAML parsers are committed as version-pinned single-file bundles under [`vendor/`](./vendor/), with their licenses. They can be regenerated with `node utils/generate-vendors.mjs`.
+To keep the runner durable against upstream registry changes, the JSONPath (`jsonpath-plus`) and YAML parsers are committed as version-pinned single-file bundles under [`vendor/`](./vendor/), with their licenses. They can be regenerated with `node utils/generate-vendors.mjs`. The YAML parser is a legacy concern: datasheets (`.rec`) are the canonical authoring form, and YAML is supported for compatibility with the wider fbp-spec ecosystem — conversion to datasheets is the intended path for existing suites.
