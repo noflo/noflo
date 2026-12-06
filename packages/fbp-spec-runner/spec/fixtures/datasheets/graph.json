@@ -1,0 +1,14 @@
+{
+  "topic": "Repeat",
+  "fixture": {
+    "type": "fbp",
+    "data": "INPORT=Testee.in:in\nOUTPORT=Testee.out:out\nTestee(Repeat)"
+  },
+  "cases": [
+    {
+      "name": "sending through a fixture graph",
+      "inputs": { "in": "through the graph" },
+      "expect": { "out": { "equals": "through the graph" } }
+    }
+  ]
+}

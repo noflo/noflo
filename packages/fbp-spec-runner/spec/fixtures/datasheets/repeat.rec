@@ -1,0 +1,17 @@
+%rec: FbpSpec
+Topic: Repeat
+
+Case: sending a number
+Send-in: 1000
+Expect-out: 1000
+
+Case: sending a string with type and contents
+Send-in: hello world
+Expect-out: type string
+Expect-out: contains world
+
+Case: stateless across steps
+Send-in: 1
+Expect-out: 1
+Send-in: 1000
+Expect-out: 1000

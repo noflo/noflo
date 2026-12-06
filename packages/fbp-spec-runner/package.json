@@ -33,7 +33,8 @@
     "./network": "./src/network.js",
     "./assertions": "./src/assertions.js",
     "./loader": "./src/loader.js",
-    "./fixture": "./src/fixture.js"
+    "./fixture": "./src/fixture.js",
+    "./datasheet": "./src/datasheet.js"
   },
   "files": [
     "src",

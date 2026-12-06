@@ -1,0 +1,19 @@
+{
+  "topic": "Accumulate",
+  "cases": [
+    {
+      "name": "stateful sequence",
+      "inputs": [{ "in": 1 }, { "in": 2 }, { "in": 10 }],
+      "expect": [
+        { "out": { "equals": 1 } },
+        { "out": { "above": 2 } },
+        { "out": { "equals": 13 } }
+      ]
+    },
+    {
+      "name": "in-range bounds",
+      "inputs": { "in": 5 },
+      "expect": { "out": [{ "above": 4 }, { "below": 6 }] }
+    }
+  ]
+}

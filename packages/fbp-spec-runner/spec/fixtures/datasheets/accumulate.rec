@@ -1,0 +1,15 @@
+%rec: FbpSpec
+Topic: Accumulate
+
+Case: stateful sequence
+Send-in: 1
+Expect-out: 1
+Send-in: 2
+Expect-out: above 2
+Send-in: 10
+Expect-out: 13
+
+Case: in-range bounds
+Send-in: 5
+Expect-out: above 4
+Expect-out: below 6

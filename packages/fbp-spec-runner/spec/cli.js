@@ -59,6 +59,25 @@ describe("fbp-spec-runner CLI", () => {
     assert.doesNotMatch(stdout, /✖/);
   });
 
+  it("runs recfile datasheet suites and exits zero", {
+    skip: skipSpawn,
+  }, async () => {
+    const { stdout } = await run(
+      process.execPath,
+      [
+        ...cliRunnerArgs(),
+        "--base-dir",
+        "spec/fixtures/project",
+        "spec/fixtures/datasheets",
+      ],
+      { cwd: process.cwd() },
+    );
+    assert.match(stdout, /sending a number/);
+    assert.match(stdout, /stateful sequence/);
+    assert.match(stdout, /sending through a fixture graph/);
+    assert.doesNotMatch(stdout, /✖/);
+  });
+
   it("exits non-zero when a fixture suite fails", {
     skip: skipSpawn,
   }, async () => {
