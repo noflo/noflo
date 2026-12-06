@@ -17,8 +17,32 @@
 
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
+import { parseAllDocuments } from "../vendor/yaml-2.9.1.js";
 import { parseDatasheet, serializeDatasheet } from "./datasheet.js";
-import { loadSuitesFromFile } from "./loader.js";
+import { validateSuite } from "./loader.js";
+
+/**
+ * Load legacy suite files (YAML or JSON). This is the only place the
+ * vendored YAML parser is imported: the runner's suite loader is
+ * datasheet/JSON-only, and YAML is a conversion-time concern.
+ *
+ * @param {string} filePath
+ * @returns {Promise<Record<string, any>[]>}
+ */
+export async function loadLegacySuites(filePath) {
+  const text = await readFile(filePath, "utf8");
+  if (filePath.endsWith(".json")) {
+    const parsed = JSON.parse(text);
+    const docs = Array.isArray(parsed) ? parsed : [parsed];
+    return docs.map((suite) => validateSuite(suite, filePath));
+  }
+  if (filePath.endsWith(".yaml") || filePath.endsWith(".yml")) {
+    const docs = parseAllDocuments(text).map((document) => document.toJS());
+    const suites = docs.length === 1 && Array.isArray(docs[0]) ? docs[0] : docs;
+    return suites.map((suite) => validateSuite(suite, filePath));
+  }
+  throw new Error(`Unsupported spec file format: ${filePath}`);
+}
 
 /**
  * Collect the human-readable notices for descriptions the conversion
@@ -75,7 +99,7 @@ export async function convertSpecFiles(files, options = {}) {
   /** @type {string[]} */
   const notices = [];
   for (const filePath of files) {
-    const suites = await loadSuitesFromFile(filePath);
+    const suites = await loadLegacySuites(filePath);
     const base = filePath.replace(/\.(yaml|yml|json)$/i, "");
     for (let i = 0; i < suites.length; i += 1) {
       const suffix = i === 0 ? "" : `-${i + 1}`;

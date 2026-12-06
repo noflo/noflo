@@ -54,13 +54,13 @@ Datasheets parse with no dependencies beyond the language core — the same vect
 npx @noflo/fbp-spec-runner --base-dir . spec
 ```
 
-The runner discovers components from the project under test using the [Node.js component registry](../loader-node/) (the `noflo` metadata in `package.json` and component sources under `components/`). `--base-dir` sets the project root; positional arguments are suite files or directories (`.rec`, `.yaml`, `.json`).
+The runner discovers components from the project under test using the [Node.js component registry](../loader-node/) (the `noflo` metadata in `package.json` and component sources under `components/`). `--base-dir` sets the project root; positional arguments are suite files or directories (`.rec`, `.json`).
 
 Exit code is non-zero when any test case fails, and the output is plain `node:test` TAP, so it integrates with any test reporter or CI system.
 
 ## Supported fbp-spec features
 
-- Recfile datasheet suites (`.rec`), YAML suites (including multi-suite files separated by `---`), and JSON suites
+- Recfile datasheet suites (`.rec`) and JSON suites. Legacy YAML suites are not executed by the runner; convert them with `fbp-spec-to-rec`
 - Suites with no `fixture`, running against the `topic` component directly
 - Explicit fixture graphs, both `type: json` (FBP graph JSON) and `type: fbp` (FBP DSL source)
 - Pairwise input/expect sequences for testing stateful components
@@ -70,6 +70,16 @@ Exit code is non-zero when any test case fails, and the output is plain `node:te
 As in the reference runner, a data packet arriving on a port named `error` fails the case unless the case expects data on that port.
 
 Not supported (yet): bracket-stream assertions.
+
+## Converting legacy YAML suites
+
+YAML remains the interchange format of the wider fbp-spec ecosystem. The `fbp-spec-to-rec` converter is the one-way bridge:
+
+```shell
+npx fbp-spec-to-rec spec/*.yaml
+```
+
+It writes `.rec` datasheets next to their sources (one suite per file; multi-suite YAML produces `name.rec`, `name-2.rec`, …), verifies each output parses back, and reports the descriptions the datasheet format deliberately does not carry (suite names, case assertions). Existing outputs are refused unless `--force` is set.
 
 ## Differences from the reference runner
 
@@ -90,9 +100,10 @@ compileSpecFiles(["spec"], { baseDir: "." });
 - `./network` — deterministic in-process test case execution
 - `./fixture` — fixture graph resolution for explicit `json`/`fbp` fixtures
 - `./loader` — datasheet, YAML and JSON suite loading and validation
-- `./datasheet` — recfile datasheet parsing (`parseDatasheet`)
+- `./datasheet` — recfile datasheet parsing (`parseDatasheet`) and canonical serialization (`serializeDatasheet`)
+- `./convert` — legacy YAML/JSON suite to datasheet conversion (`fbp-spec-to-rec`)
 - `./assertions` — expectation operator evaluation
 
 ## Vendored dependencies
 
-To keep the runner durable against upstream registry changes, the JSONPath (`jsonpath-plus`) and YAML parsers are committed as version-pinned single-file bundles under [`vendor/`](./vendor/), with their licenses. They can be regenerated with `node utils/generate-vendors.mjs`. The YAML parser is a legacy concern: datasheets (`.rec`) are the canonical authoring form, and YAML is supported for compatibility with the wider fbp-spec ecosystem — conversion to datasheets is the intended path for existing suites.
+To keep the runner durable against upstream registry changes, the JSONPath (`jsonpath-plus`) and YAML parsers are committed as version-pinned single-file bundles under [`vendor/`](./vendor/), with their licenses. They can be regenerated with `node utils/generate-vendors.mjs`. The YAML parser is a legacy concern used only by the `fbp-spec-to-rec` converter: the runner's suite loader is datasheet/JSON-only, and YAML never enters a runtime path.

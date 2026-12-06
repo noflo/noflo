@@ -3,18 +3,6 @@ import { describe, it } from "node:test";
 import { loadSuitesFromFile } from "../src/loader.js";
 
 describe("spec file loading", () => {
-  it("loads a single YAML suite", async () => {
-    const suites = await loadSuitesFromFile("spec/fixtures/legacy/repeat.yaml");
-    assert.equal(suites.length, 1);
-    assert.equal(suites[0].topic, "Repeat");
-    assert.ok(suites[0].cases.length > 0);
-  });
-  it("loads multi-document YAML as multiple suites", async () => {
-    const suites = await loadSuitesFromFile("spec/fixtures/legacy/multi.yaml");
-    assert.equal(suites.length, 2);
-    assert.equal(suites[0].topic, "Repeat");
-    assert.equal(suites[1].skip, "entire suite skipped");
-  });
   it("loads a JSON suite", async () => {
     const suites = await loadSuitesFromFile("spec/fixtures/repeat.json");
     assert.equal(suites.length, 1);
@@ -34,8 +22,14 @@ describe("spec file loading", () => {
   });
   it("rejects unsupported file formats", async () => {
     await assert.rejects(
-      loadSuitesFromFile("spec/fixtures/repeat.txt"),
+      loadSuitesFromFile("spec/fixtures/not-a-suite.txt"),
       /Unsupported spec file format/,
+    );
+  });
+  it("rejects YAML with a pointer to the converter", async () => {
+    await assert.rejects(
+      loadSuitesFromFile("spec/fixtures/legacy/repeat.yaml"),
+      /convert them to datasheets with fbp-spec-to-rec/,
     );
   });
 });

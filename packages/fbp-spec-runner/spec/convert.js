@@ -3,9 +3,16 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { convertSpecFiles, suiteToDatasheet } from "../src/convert.js";
+import {
+  convertSpecFiles,
+  loadLegacySuites,
+  suiteToDatasheet,
+} from "../src/convert.js";
 import { parseDatasheet } from "../src/datasheet.js";
 import { loadSuitesFromFile } from "../src/loader.js";
+
+// JSON suite loads go through the shared loader; YAML loads through the
+// converter's legacy path
 
 /** @type {string | null} */
 let tempDir = null;
@@ -61,9 +68,7 @@ function stripDropped(suite) {
 
 describe("suite to datasheet conversion", () => {
   it("converts a legacy YAML suite into an equivalent datasheet", async () => {
-    const [suite] = await loadSuitesFromFile(
-      "spec/fixtures/legacy/repeat.yaml",
-    );
+    const [suite] = await loadLegacySuites("spec/fixtures/legacy/repeat.yaml");
     const content = suiteToDatasheet(suite, "repeat.yaml");
     // Only ever writes datasheets that parse back, carrying the semantics
     // the runner actually evaluates
@@ -77,9 +82,7 @@ describe("suite to datasheet conversion", () => {
   });
 
   it("keeps skips but drops the descriptions the format does not carry", async () => {
-    const [suite] = await loadSuitesFromFile(
-      "spec/fixtures/legacy/repeat.yaml",
-    );
+    const [suite] = await loadLegacySuites("spec/fixtures/legacy/repeat.yaml");
     const content = suiteToDatasheet(suite, "repeat.yaml");
     // The skipped case keeps its Skip field, loses its assertion
     assert.match(content, /Case: skipped case\nSkip: not applicable in v1\n/);

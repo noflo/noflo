@@ -44,18 +44,16 @@ describe("fbp-spec-runner CLI", () => {
         ...cliRunnerArgs(),
         "--base-dir",
         "spec/fixtures/project",
-        "spec/fixtures/legacy/repeat.yaml",
-        "spec/fixtures/accumulate.yaml",
-        "spec/fixtures/legacy/multi.yaml",
+        "spec/fixtures/datasheets/repeat.rec",
+        "spec/fixtures/datasheets/accumulate.rec",
+        "spec/fixtures/datasheets/graph.rec",
         "spec/fixtures/repeat.json",
-        "spec/fixtures/graph.yaml",
       ],
       { cwd: process.cwd() },
     );
-    assert.match(stdout, /sending a boolean/);
+    assert.match(stdout, /sending a number/);
     assert.match(stdout, /stateful sequence/);
-    assert.match(stdout, /sending through a graph fixture/);
-    assert.match(stdout, /sending through a JSON fixture graph/);
+    assert.match(stdout, /sending through a fixture graph/);
     assert.doesNotMatch(stdout, /✖/);
   });
 
@@ -92,7 +90,7 @@ describe("fbp-spec-runner CLI", () => {
           ...cliRunnerArgs(),
           "--base-dir",
           "spec/fixtures/project",
-          "spec/fixtures/failing.yaml",
+          "spec/fixtures/failing.rec",
         ],
         { cwd: process.cwd() },
       ),

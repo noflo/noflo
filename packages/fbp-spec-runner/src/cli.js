@@ -6,7 +6,7 @@
  * @file cli module
  * @description fbp-spec-runner command line interface.
  *
- *   Discovers recfile datasheet, YAML and JSON fbp-spec files and runs
+ *   Discovers recfile datasheet and JSON fbp-spec files and runs
  *   them in-process via node:test. Output follows the default node:test
  *   reporter; the exit code reflects test results.
  *
@@ -27,7 +27,7 @@ Options:
   --base-dir <dir>  Base directory for component discovery (default: cwd)
   -h, --help        Show this help
 
-Runs fbp-spec datasheet (.rec), YAML and JSON suites in-process against NoFlo components.`;
+Runs fbp-spec datasheet (.rec) and JSON suites in-process against NoFlo components.`;
 
 /**
  * Recursively collect spec files from a path.
@@ -48,7 +48,7 @@ async function collectSpecFiles(target, files = []) {
     const path = join(target, entry.name);
     if (entry.isDirectory()) {
       await collectSpecFiles(path, files);
-    } else if (/\.(yaml|yml|json|rec)$/.test(entry.name)) {
+    } else if (/\.(rec|json)$/.test(entry.name)) {
       files.push(path);
     }
   }
@@ -94,9 +94,7 @@ export async function main(argv = process.argv.slice(2)) {
     await collectSpecFiles(target, files);
   }
   if (files.length === 0) {
-    console.error(
-      `No .rec/.yaml/.yml/.json spec files found under given paths`,
-    );
+    console.error(`No .rec/.json spec files found under given paths`);
     return { code: 1, targets, baseDir, files };
   }
 
