@@ -33,16 +33,20 @@
  *     `haveKeys`, `includeKeys`, `noterror`, `envelope <code>`,
  *     `path <jsonpath> <predicate...>`. A bare `[]` is the silence
  *     expectation.
- *   - `Expect-Error: <code>` is shorthand for the case expecting the
- *     error port to carry the standard error envelope with that code.
+ *   - `Expect-Error: <payload>` addresses the standard error port. A bare
+ *     value is shorthand for the standard error envelope with that code;
+ *     a predicate payload (`path`, `equals`, …) is applied verbatim to
+ *     the error-port packet.
  *   - `Skip: <reason>` and `Timeout: <ms>` work at file and case level.
  *
  *   Values are JSON when they parse as JSON, else bareword strings;
- *   `NaN`, `Infinity` and `-Infinity` are explicit literals. The
- *   `Fixture` field is one-line `.fbp` with `;` as the statement
- *   separator (recfile values are single-line); a bare single-process
- *   fixture `Node(Component)` expands with default exports `Node.in:in`
- *   and `Node.out:out`.
+ *   `NaN`, `Infinity` and `-Infinity` are explicit literals. JSON-structur-
+ *   shaped values (starting with `{`, `[` or `"`) must parse as JSON —
+ *   malformed ones are parse errors with the JSON error reported, never
+ *   silent strings. The `Fixture` field is one-line `.fbp` with `;` as
+ *   the statement separator (recfile values are single-line); a bare
+ *   single-process fixture `Node(Component)` expands with default
+ *   exports `Node.in:in` and `Node.out:out`.
  *
  *   `serializeDatasheet` produces the canonical serialization of a suite
  *   model back to datasheet form — one spelling per construct, so that
@@ -104,6 +108,15 @@ function parseValue(raw, source, lineNo) {
   if (text === "NaN") return Number.NaN;
   if (text === "Infinity") return Number.POSITIVE_INFINITY;
   if (text === "-Infinity") return Number.NEGATIVE_INFINITY;
+  // JSON-shaped values are strict: a malformed payload is a parse error
+  // naming the JSON fault, never a silent bareword string
+  if (/^[[{"]/.test(text)) {
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      fail(source, lineNo, `invalid JSON value '${text}': ${error.message}`);
+    }
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -318,6 +331,37 @@ export function parseDatasheet(text, source = "datasheet.rec") {
     stepHasExpect = false;
   };
 
+  /**
+   * Record one expectation on a port of the current step. Consecutive
+   * expectations on the same port AND (all applied to the same packet,
+   * per #56); silence cannot combine with other expectations.
+   *
+   * @param {string} portName
+   * @param {Record<string, any> | any[]} expectation
+   * @param {number} lineNo
+   * @returns {void}
+   */
+  const handleExpect = (portName, expectation, lineNo) => {
+    if (steps.length === 0) beginStep();
+    const bucket = stepExpects[stepExpects.length - 1];
+    bucket[portName] ??= [];
+    const silencePresent = bucket[portName].some((entry) =>
+      Array.isArray(entry),
+    );
+    if (
+      silencePresent ||
+      (Array.isArray(expectation) && bucket[portName].length > 0)
+    ) {
+      fail(
+        source,
+        lineNo,
+        `silence on port '${portName}' cannot combine with other expectations`,
+      );
+    }
+    bucket[portName].push(expectation);
+    stepHasExpect = true;
+  };
+
   const lines = text.split("\n");
   for (let index = 0; index < lines.length; index += 1) {
     const lineNo = index + 1;
@@ -423,42 +467,28 @@ export function parseDatasheet(text, source = "datasheet.rec") {
       continue;
     }
     if (key === "Expect-Error") {
-      // Shorthand for the error port carrying the standard envelope; binds
-      // to the current step like any Expect- line
-      if (steps.length === 0) beginStep();
-      const bucket = stepExpects[stepExpects.length - 1];
-      const portName = "error";
-      if (bucket[portName]) {
-        fail(source, lineNo, "duplicate Expect-Error in one step");
-      }
-      bucket[portName] = [
-        { envelope: { code: parseValue(rawValue, source, lineNo) } },
-      ];
-      stepHasExpect = true;
+      // Addresses the standard error port; binds to the current step like
+      // any Expect- line. A bare value is the envelope-code shorthand; a
+      // predicate payload is applied verbatim to the error-port packet
+      const expectation = parseExpectation(rawValue, source, lineNo);
+      const isBareEnvelope =
+        !Array.isArray(expectation) &&
+        expectation.equals !== undefined &&
+        Object.keys(expectation).length === 1;
+      const mapped = isBareEnvelope
+        ? { envelope: { code: expectation.equals } }
+        : expectation;
+      handleExpect("error", mapped, lineNo);
       continue;
     }
     if (key.startsWith("Expect-")) {
       const portName = key.slice("Expect-".length);
       if (!portName) fail(source, lineNo, "Expect- requires a port name");
-      if (steps.length === 0) beginStep();
-      const expectation = parseExpectation(rawValue, source, lineNo);
-      const bucket = stepExpects[stepExpects.length - 1];
-      bucket[portName] ??= [];
-      const silencePresent = bucket[portName].some((entry) =>
-        Array.isArray(entry),
+      handleExpect(
+        portName,
+        parseExpectation(rawValue, source, lineNo),
+        lineNo,
       );
-      if (
-        silencePresent ||
-        (Array.isArray(expectation) && bucket[portName].length > 0)
-      ) {
-        fail(
-          source,
-          lineNo,
-          `silence on port '${portName}' cannot combine with other expectations`,
-        );
-      }
-      bucket[portName].push(expectation);
-      stepHasExpect = true;
       continue;
     }
     switch (key) {
@@ -696,14 +726,16 @@ export function serializeDatasheet(suite) {
           continue;
         }
         for (const entry of entries) {
-          if (
-            portName === "error" &&
-            entries.length === 1 &&
-            entry.envelope &&
-            Object.keys(entry.envelope).length === 1 &&
-            "code" in entry.envelope
-          ) {
-            lines.push(`Expect-Error: ${serializeValue(entry.envelope.code)}`);
+          if (portName === "error") {
+            // The error port is addressed with the Expect-Error field;
+            // a code-only envelope expectation collapses to the shorthand
+            lines.push(
+              entry.envelope &&
+                Object.keys(entry.envelope).length === 1 &&
+                "code" in entry.envelope
+                ? `Expect-Error: ${serializeValue(entry.envelope.code)}`
+                : `Expect-Error: ${expectationToText(entry)}`,
+            );
           } else {
             lines.push(`Expect-${portName}: ${expectationToText(entry)}`);
           }

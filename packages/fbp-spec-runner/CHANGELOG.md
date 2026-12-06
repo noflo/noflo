@@ -7,6 +7,8 @@
 - The suite loader and CLI are datasheet/JSON-only: YAML suites are no longer executed. `.yaml`/`.yml` inputs produce an error pointing at the converter; the package's own YAML fixtures are migrated to datasheets and conformance vectors
 ### Added
 - `approx` expectation operator: the actual value must be a finite number within `epsilon` of `value`. Declared profile addition for the recfile datasheets' float-tolerant DSP-style assertions (work document #58 item 4); spelled `approx <value> +/- <epsilon>` in datasheets, `{ approx: { value, epsilon } }` in JSON suites
+- `Expect-Error` accepts the full predicate vocabulary: a bare value is the envelope-code shorthand, a predicate payload (`path $.message equals Foo`) applies verbatim to the error-port packet
+- Precise error reporting in datasheet parsing: JSON-shaped values (starting with `{`, `[` or `"`) must parse as JSON — malformed payloads are `source:line:` errors carrying the JSON fault, never silent bareword strings
 - Recfile datasheet suites: `.rec` files are now a supported suite format and the canonical authoring form of fbp-spec (work document #58). A datasheet is a Volvelle Recfile whose `Case` records describe one component's behavior — the `Fixture` line is the pinout, each case a behavior-table row; `Send-<Port>`/`Expect-<Port>` fields encode the pairwise step sequence, with consecutive `Expect-` lines ANDing on the same packet and a bare `[]` meaning silence. Parsed by the new `./datasheet` export; the CLI discovers `.rec` files alongside YAML/JSON. Conformance vectors pin the rec↔JSON compilation for cross-implementation readers (MicroFlo native, work document #58 item 3)
 
 ## [2.0.0-alpha.16] - 2026-12-02

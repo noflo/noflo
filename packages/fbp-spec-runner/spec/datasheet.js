@@ -128,6 +128,58 @@ describe("recfile datasheet parsing", () => {
     assert.deepEqual(suite.cases[0].expect, { Side: [], Out: { equals: 1 } });
   });
 
+  it("parses Expect-Error with the predicate vocabulary and the envelope shorthand", () => {
+    const suite = parseDatasheet(
+      [
+        "%rec: FbpSpec",
+        "Topic: T",
+        "Case: envelope code",
+        "Send-In: 1",
+        "Expect-Error: invalid_number",
+        "Case: path form",
+        "Send-In: 1",
+        "Expect-Error: path $.message equals Foo",
+      ].join("\n"),
+      "test.rec",
+    );
+    assert.deepEqual(suite.cases[0].expect, {
+      error: { envelope: { code: "invalid_number" } },
+    });
+    assert.deepEqual(suite.cases[1].expect, {
+      error: { path: "$.message", equals: "Foo" },
+    });
+  });
+
+  it("rejects malformed JSON-shaped values with the JSON error", () => {
+    assert.throws(
+      () =>
+        parseDatasheet(
+          '%rec: FbpSpec\nTopic: T\nCase: c\nSend-in: {"errors":[],}\n',
+          "test.rec",
+        ),
+      /test\.rec:4: invalid JSON value/,
+    );
+    assert.throws(
+      () =>
+        parseDatasheet(
+          '%rec: FbpSpec\nTopic: T\nCase: c\nSend-in: "unterminated\n',
+          "test.rec",
+        ),
+      /invalid JSON value/,
+    );
+  });
+
+  it("keeps non-JSON-shaped text as bareword strings", () => {
+    const suite = parseDatasheet(
+      "%rec: FbpSpec\nTopic: T\nCase: c\nSend-v: 2.0.0-alpha.16\nSend-d: 2026-12-06\nExpect-Out: 2026-12-06\n",
+      "test.rec",
+    );
+    assert.deepEqual(suite.cases[0].inputs, {
+      v: "2.0.0-alpha.16",
+      d: "2026-12-06",
+    });
+  });
+
   it("parses the predicate vocabulary", () => {
     const suite = parseDatasheet(
       [
