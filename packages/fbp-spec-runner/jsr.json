@@ -9,7 +9,8 @@
     "./assertions": "./src/assertions.js",
     "./loader": "./src/loader.js",
     "./fixture": "./src/fixture.js",
-    "./datasheet": "./src/datasheet.js"
+    "./datasheet": "./src/datasheet.js",
+    "./convert": "./src/convert.js"
   },
   "publish": {
     "include": [

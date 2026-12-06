@@ -4,13 +4,13 @@ import { loadSuitesFromFile } from "../src/loader.js";
 
 describe("spec file loading", () => {
   it("loads a single YAML suite", async () => {
-    const suites = await loadSuitesFromFile("spec/fixtures/repeat.yaml");
+    const suites = await loadSuitesFromFile("spec/fixtures/legacy/repeat.yaml");
     assert.equal(suites.length, 1);
     assert.equal(suites[0].topic, "Repeat");
     assert.ok(suites[0].cases.length > 0);
   });
   it("loads multi-document YAML as multiple suites", async () => {
-    const suites = await loadSuitesFromFile("spec/fixtures/multi.yaml");
+    const suites = await loadSuitesFromFile("spec/fixtures/legacy/multi.yaml");
     assert.equal(suites.length, 2);
     assert.equal(suites[0].topic, "Repeat");
     assert.equal(suites[1].skip, "entire suite skipped");
