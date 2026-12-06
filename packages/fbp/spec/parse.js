@@ -99,6 +99,20 @@ test("exports ports", () => {
   });
 });
 
+test("exports carry array port indices in the connection syntax (2.x extension)", () => {
+  const graph = parse(
+    "INPORT=all.in[0]:only\nOUTPORT=fork.out[0]:one\nOUTPORT=fork.out[1]:two\nall(All) -> in fork(Fork)",
+    { caseSensitive: true },
+  );
+  assert.deepStrictEqual(graph.inports, {
+    only: { process: "all", port: "in", index: 0 },
+  });
+  assert.deepStrictEqual(graph.outports, {
+    one: { process: "fork", port: "out", index: 0 },
+    two: { process: "fork", port: "out", index: 1 },
+  });
+});
+
 test("collects annotations as properties", () => {
   const graph = parse("# @runtime noflo\n# @icon file\nA(a) -> B(b)");
   assert.deepStrictEqual(graph.properties, {
