@@ -44,6 +44,16 @@
  *   fixture `Node(Component)` expands with default exports `Node.in:in`
  *   and `Node.out:out`.
  *
+ *   `serializeDatasheet` produces the canonical serialization of a suite
+ *   model back to datasheet form — one spelling per construct, so that
+ *   no-op edits produce no-op diffs, and the bundled conformance vectors
+ *   are exact `rec → model → rec` round-trips. The serialization is
+ *   lossless for everything the parser reads, with two documented
+ *   exceptions: envelope expectations carrying `source`/`message` beyond
+ *   the code, and suite-level `name`/case-level `assertion` descriptions
+ *   from classic YAML suites, which the datasheet format deliberately
+ *   does not carry.
+ *
  *   Parse errors carry `source:line:` prefixes so validators and editors
  *   can point at the offending line.
  */
@@ -51,6 +61,21 @@
 
 /** Field-name grammar shared with Volvelle Recfiles §4.2. */
 const KEY_PATTERN = /^([A-Za-z][A-Za-z0-9_-]*):(?:[ ](.*))?$/;
+
+/** Predicate words an `Expect-` line may start with; a value whose first word is one of these must be serialized with an explicit predicate. */
+const OPERATOR_WORDS = new Set([
+  "equals",
+  "approx",
+  "above",
+  "below",
+  "type",
+  "contains",
+  "haveKeys",
+  "includeKeys",
+  "noterror",
+  "path",
+  "envelope",
+]);
 
 /**
  * Fail with a `source:line:`-prefixed parse error.
@@ -457,4 +482,234 @@ export function parseDatasheet(text, source = "datasheet.rec") {
   if (!suite.topic)
     fail(source, lines.length, "datasheet is missing a 'Topic' field");
   return suite;
+}
+
+/**
+ * Whether a string value can be emitted as a bareword: it must survive
+ * `parseValue` as the identical string, must not start with a comment or
+ * directive marker, and must not open with a predicate word (which would
+ * re-parse as an expectation).
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function isBareSafe(text) {
+  if (!text || /^[%#]/.test(text)) return false;
+  if (text === "NaN" || text === "Infinity" || text === "-Infinity") {
+    return false;
+  }
+  const firstWord = text.split(/\s+/, 1)[0];
+  if (OPERATOR_WORDS.has(firstWord)) return false;
+  try {
+    JSON.parse(text);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * Serialize a datasheet value: bareword when unambiguous, JSON otherwise,
+ * with the explicit numeric literals.
+ *
+ * @param {any} value
+ * @returns {string}
+ */
+function serializeValue(value) {
+  if (typeof value === "string" && isBareSafe(value)) return value;
+  if (Number.isNaN(value)) return "NaN";
+  if (value === Number.POSITIVE_INFINITY) return "Infinity";
+  if (value === Number.NEGATIVE_INFINITY) return "-Infinity";
+  return JSON.stringify(value);
+}
+
+/**
+ * Serialize a finite number for numeric predicates.
+ *
+ * @param {any} value
+ * @param {string} what - What the number is, for the error message
+ * @returns {string}
+ */
+function serializeNumber(value, what) {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(
+      `Cannot serialize datasheet: ${what} must be a finite number`,
+    );
+  }
+  return JSON.stringify(value);
+}
+
+/**
+ * Serialize one expectation object into its `[predicate] <value>` text.
+ *
+ * @param {Record<string, any>} expectation
+ * @returns {string}
+ */
+function expectationToText(expectation) {
+  const operator = Object.keys(expectation).find((key) => key !== "path");
+  if (!operator) {
+    throw new Error(
+      `Cannot serialize datasheet: expectation ${JSON.stringify(expectation)} carries no operator`,
+    );
+  }
+  const operand = expectation[operator];
+  /** @type {string} */
+  let text;
+  switch (operator) {
+    case "equals": {
+      // Default predicate: bare value, except where the bare form would
+      // re-parse as silence (an empty array)
+      if (Array.isArray(operand) && operand.length === 0) {
+        text = "equals []";
+      } else {
+        text = serializeValue(operand);
+      }
+      break;
+    }
+    case "approx":
+      text = `approx ${serializeNumber(operand?.value, "approx value")} +/- ${serializeNumber(operand?.epsilon, "approx epsilon")}`;
+      break;
+    case "above":
+    case "below":
+      text = `${operator} ${serializeNumber(operand, operator)}`;
+      break;
+    case "type":
+      text = `type ${operand}`;
+      break;
+    case "contains":
+      text = `contains ${serializeValue(operand)}`;
+      break;
+    case "haveKeys":
+    case "includeKeys": {
+      if (operand.some((key) => /\s/.test(key))) {
+        throw new Error(
+          `Cannot serialize datasheet: ${operator} keys must not contain whitespace`,
+        );
+      }
+      text = `${operator} ${operand.join(" ")}`;
+      break;
+    }
+    case "noterror":
+      text = "noterror";
+      break;
+    case "envelope":
+      if (
+        !operand ||
+        Object.keys(operand).length !== 1 ||
+        !("code" in operand)
+      ) {
+        throw new Error(
+          "Cannot serialize datasheet: envelope expectations beyond the code are not expressible",
+        );
+      }
+      text = `envelope ${serializeValue(operand.code)}`;
+      break;
+    default:
+      throw new Error(
+        `Cannot serialize datasheet: unknown expectation operator '${operator}'`,
+      );
+  }
+  return expectation.path !== undefined
+    ? `path ${expectation.path} ${text}`
+    : text;
+}
+
+/**
+ * Collapse fixture `.fbp` source to the one-line `Fixture:` form: a
+ * degenerate single-process fixture with default exports collapses to
+ * `Node(Component)`, everything else joins statements with `; `.
+ *
+ * @param {string} data
+ * @returns {string}
+ */
+function fixtureOneLine(data) {
+  const degenerate = data.match(
+    /^INPORT=([A-Za-z0-9_]+)\.in:in\nOUTPORT=\1\.out:out\n\1\(([^()]+)\)$/,
+  );
+  if (degenerate) return `${degenerate[1]}(${degenerate[2]})`;
+  if (data.includes(";")) {
+    throw new Error(
+      "Cannot serialize datasheet: fixture statements must not contain ';'",
+    );
+  }
+  return data.split("\n").join("; ");
+}
+
+/**
+ * Serialize a suite model into its canonical datasheet form. Lossless for
+ * everything `parseDatasheet` reads, except classic YAML descriptions
+ * (`name`, `assertion`) which the datasheet format does not carry, and
+ * envelope expectations beyond the code (both throw or are dropped, as
+ * documented).
+ *
+ * @param {Record<string, any>} suite
+ * @returns {string}
+ */
+export function serializeDatasheet(suite) {
+  const topic = suite.component ?? suite.topic;
+  if (!topic) {
+    throw new Error("Cannot serialize datasheet: the suite has no topic");
+  }
+  const lines = ["%rec: FbpSpec", `Topic: ${topic}`];
+  if (suite.fixture) {
+    if (suite.fixture.type !== "fbp") {
+      throw new Error(
+        `Cannot serialize datasheet: fixture type '${suite.fixture.type}' is not expressible`,
+      );
+    }
+    lines.push(`Fixture: ${fixtureOneLine(suite.fixture.data)}`);
+  }
+  if (suite.skip) lines.push(`Skip: ${suite.skip}`);
+  if (suite.timeout !== undefined) {
+    lines.push(`Timeout: ${serializeNumber(suite.timeout, "Timeout")}`);
+  }
+
+  for (const testCase of suite.cases ?? []) {
+    lines.push("", `Case: ${testCase.name}`);
+    if (testCase.skip) lines.push(`Skip: ${testCase.skip}`);
+    if (testCase.timeout !== undefined) {
+      lines.push(`Timeout: ${serializeNumber(testCase.timeout, "Timeout")}`);
+    }
+    const inputSteps = Array.isArray(testCase.inputs)
+      ? testCase.inputs
+      : [testCase.inputs ?? {}];
+    const expectSteps = Array.isArray(testCase.expect)
+      ? testCase.expect
+      : [testCase.expect ?? {}];
+    if (inputSteps.length !== expectSteps.length) {
+      throw new Error(
+        `Cannot serialize datasheet: case '${testCase.name}' has ${inputSteps.length} input steps and ${expectSteps.length} expect steps`,
+      );
+    }
+    for (let i = 0; i < inputSteps.length; i += 1) {
+      for (const [portName, value] of Object.entries(inputSteps[i] ?? {})) {
+        lines.push(`Send-${portName}: ${serializeValue(value)}`);
+      }
+      for (const [portName, expectation] of Object.entries(
+        expectSteps[i] ?? {},
+      )) {
+        const entries = Array.isArray(expectation)
+          ? expectation
+          : [expectation];
+        if (entries.length === 0) {
+          lines.push(`Expect-${portName}: []`);
+          continue;
+        }
+        for (const entry of entries) {
+          if (
+            portName === "error" &&
+            entries.length === 1 &&
+            entry.envelope &&
+            Object.keys(entry.envelope).length === 1 &&
+            "code" in entry.envelope
+          ) {
+            lines.push(`Expect-Error: ${serializeValue(entry.envelope.code)}`);
+          } else {
+            lines.push(`Expect-${portName}: ${expectationToText(entry)}`);
+          }
+        }
+      }
+    }
+  }
+  return `${lines.join("\n")}\n`;
 }

@@ -276,4 +276,14 @@ describe("datasheet conformance vectors", () => {
     assert.equal(suites[0].topic, "Repeat");
     assert.equal(suites[0].cases.length, 3);
   });
+
+  it("round-trips each vector through the canonical serializer exactly", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const { serializeDatasheet } = await import("../src/datasheet.js");
+    for (const name of ["repeat", "accumulate", "graph", "approx"]) {
+      const path = `spec/fixtures/datasheets/${name}.rec`;
+      const text = await readFile(path, "utf8");
+      assert.equal(serializeDatasheet(parseDatasheet(text, path)), text, name);
+    }
+  });
 });
