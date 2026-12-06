@@ -62,13 +62,17 @@ describe("fbp-spec-runner CLI", () => {
   it("runs recfile datasheet suites and exits zero", {
     skip: skipSpawn,
   }, async () => {
+    // The approx vector pair is parse-conformance only (Repeat echoes its
+    // input; no fixture project component low-passes a stream)
     const { stdout } = await run(
       process.execPath,
       [
         ...cliRunnerArgs(),
         "--base-dir",
         "spec/fixtures/project",
-        "spec/fixtures/datasheets",
+        "spec/fixtures/datasheets/repeat.rec",
+        "spec/fixtures/datasheets/accumulate.rec",
+        "spec/fixtures/datasheets/graph.rec",
       ],
       { cwd: process.cwd() },
     );

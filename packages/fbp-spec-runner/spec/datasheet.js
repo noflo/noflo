@@ -256,7 +256,7 @@ describe("datasheet conformance vectors", () => {
   // Work document #58 item 3: the .rec file and its compiled JSON form
   // must produce the identical suite model. The same vectors are shared
   // with MicroFlo's native reader.
-  for (const name of ["repeat", "accumulate", "graph"]) {
+  for (const name of ["repeat", "accumulate", "graph", "approx"]) {
     it(`compiles ${name}.rec identically to its JSON vector`, async () => {
       const rec = await loadSuitesFromFile(
         `spec/fixtures/datasheets/${name}.rec`,

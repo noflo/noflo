@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 ### Added
+- `approx` expectation operator: the actual value must be a finite number within `epsilon` of `value`. Declared profile addition for the recfile datasheets' float-tolerant DSP-style assertions (work document #58 item 4); spelled `approx <value> +/- <epsilon>` in datasheets, `{ approx: { value, epsilon } }` in JSON suites
 - Recfile datasheet suites: `.rec` files are now a supported suite format and the canonical authoring form of fbp-spec (work document #58). A datasheet is a Volvelle Recfile whose `Case` records describe one component's behavior — the `Fixture` line is the pinout, each case a behavior-table row; `Send-<Port>`/`Expect-<Port>` fields encode the pairwise step sequence, with consecutive `Expect-` lines ANDing on the same packet and a bare `[]` meaning silence. Parsed by the new `./datasheet` export; the CLI discovers `.rec` files alongside YAML/JSON. Conformance vectors pin the rec↔JSON compilation for cross-implementation readers (MicroFlo native, work document #58 item 3)
 
 ## [2.0.0-alpha.16] - 2026-12-02

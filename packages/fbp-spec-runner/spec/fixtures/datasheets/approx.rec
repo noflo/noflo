@@ -1,0 +1,7 @@
+%rec: FbpSpec
+Topic: Repeat
+
+Case: smooths noisy voltage spikes
+Send-in: 12.0
+Send-in: 16.0
+Expect-out: approx 14.0 +/- 0.01
