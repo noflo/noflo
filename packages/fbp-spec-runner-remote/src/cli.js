@@ -5,9 +5,10 @@
  * SPDX-License-Identifier: EUPL-1.2
  * @file cli module
  * @description The remote fbp-spec runner command line interface (work
- *   document #56): runs fbp-spec YAML/JSON suites against an FBP Protocol
- *   2.0 runtime over Reticulum, via node:test. Output follows the default
- *   node:test reporter; the exit code reflects test results.
+ *   document #56): runs fbp-spec datasheet (.rec) and JSON suites against
+ *   an FBP Protocol 2.0 runtime over Reticulum, via node:test. Output
+ *   follows the default node:test reporter; the exit code reflects test
+ *   results.
  *
  *   The leaf entry owns the platform wiring (`@reticulum/node` transports,
  *   process I/O); the library modules stay isomorphic.
@@ -39,7 +40,8 @@ Options:
   --quiet-ms <n>     Telemetry-quiet window for silence assertions (default 300)
   -h, --help         Show this help
 
-Runs fbp-spec YAML/JSON suites against an FBP Protocol 2.0 runtime.
+Runs fbp-spec datasheet (.rec) and JSON suites against an FBP Protocol 2.0
+runtime.
 Each case runs on its own ephemeral plane; the runtime's granted
 capabilities must cover GRAPH_READ, GRAPH_EDIT, LIFECYCLE_CTRL,
 TELEMETRY_READ, and COMPONENT_READ.`;
@@ -63,7 +65,7 @@ async function collectSpecFiles(target, files = []) {
     const filePath = path.join(target, entry.name);
     if (entry.isDirectory()) {
       await collectSpecFiles(filePath, files);
-    } else if (/\.(yaml|yml|json)$/.test(entry.name)) {
+    } else if (/\.(rec|json)$/.test(entry.name)) {
       files.push(filePath);
     }
   }
@@ -274,7 +276,7 @@ export async function main(argv = process.argv.slice(2)) {
     await collectSpecFiles(target, files);
   }
   if (files.length === 0) {
-    console.error(`No .yaml/.yml/.json spec files found under given paths`);
+    console.error(`No .rec/.json spec files found under given paths`);
     return { code: 1, files: [] };
   }
   return { ...state, files };

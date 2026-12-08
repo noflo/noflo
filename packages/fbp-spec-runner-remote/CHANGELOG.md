@@ -1,6 +1,10 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- The CLI discovers recfile datasheet (`.rec`) suites: the directory walk still collected `.yaml`/`.yml`/`.json` files from before the datasheet migration, silently skipping `.rec` files in directories while the shared loader (datasheet/JSON-only) would reject the collected YAML at load time. Discovery now matches the in-process runner (`.rec`/`.json`), with help text and the no-files error updated
+### Added
+- Package README: suite formats (recfile datasheets canonical, legacy JSON accepted, YAML converted with `fbp-spec-to-rec`), CLI flags, runtime capability requirements, ephemeral-plane execution semantics, and the module map
 
 ## [2.0.0-alpha.16] - 2026-12-02
 

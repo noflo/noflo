@@ -16,9 +16,9 @@ import { parseArgs } from "../src/cli.js";
 
 describe("remote runner CLI arguments", () => {
   it("applies the documented defaults", () => {
-    const state = parseArgs(["--runtime", "my-runtime", "spec/suite.yaml"]);
+    const state = parseArgs(["--runtime", "my-runtime", "spec/suite.rec"]);
     assert.equal(state.code, 0);
-    assert.deepEqual(state.targets, ["spec/suite.yaml"]);
+    assert.deepEqual(state.targets, ["spec/suite.rec"]);
     assert.equal(state.iface, "127.0.0.1:4242");
     assert.match(state.identity, /\.fbp-spec-runner\/identity\.key$/);
   });
@@ -70,7 +70,7 @@ describe("remote runner CLI arguments", () => {
   });
 
   it("fails fast when neither --runtime nor --dest is given", () => {
-    const state = parseArgs(["spec/suite.yaml"]);
+    const state = parseArgs(["spec/suite.rec"]);
     assert.equal(state.code, 1);
   });
 });
