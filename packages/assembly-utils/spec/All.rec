@@ -1,0 +1,13 @@
+%rec: FbpSpec
+Topic: assembly-utils/All
+Fixture: INPORT=all.in[0]:only; OUTPORT=all.out:out; all(assembly-utils/All)
+
+Case: with a single connected index and no errors
+Send-only: ["one","two","three"]
+Expect-out: path $.errors equals []
+Expect-out: path $.data[0][0] equals ["one","two","three"]
+
+Case: with a single connected index and an error
+Send-only: {"errors":[{"message":"hello world"}],"data":"one"}
+Expect-out: path $.errors[0].message hello world
+Expect-out: path $.data[0] equals [{"errors":[{"message":"hello world"}],"data":"one"}]

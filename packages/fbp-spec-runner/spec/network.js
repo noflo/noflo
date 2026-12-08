@@ -179,6 +179,32 @@ describe("in-process test case execution", () => {
     );
   });
 
+  it("evaluates approx within epsilon and rejects outside it", async () => {
+    await executeTestCase(
+      loader,
+      { topic: "test/Repeat" },
+      {
+        name: "approx passes",
+        assertion: "should tolerate float drift",
+        inputs: { in: 14.05 },
+        expect: { out: { approx: { value: 14, epsilon: 0.1 } } },
+      },
+    );
+    await assert.rejects(
+      executeTestCase(
+        loader,
+        { topic: "test/Repeat" },
+        {
+          name: "approx fails",
+          assertion: "should reject outside epsilon",
+          inputs: { in: 14.5 },
+          expect: { out: { approx: { value: 14, epsilon: 0.1 } } },
+        },
+      ),
+      /within 0.1 of 14/,
+    );
+  });
+
   it("fails on a wrong expectation", async () => {
     await assert.rejects(
       executeTestCase(

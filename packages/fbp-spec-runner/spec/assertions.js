@@ -60,6 +60,37 @@ describe("fbp-spec expectation operators", () => {
       /include key z/,
     );
   });
+  it("approx tolerates float drift within epsilon (work document #58)", () => {
+    evaluatePacket(14.05, { approx: { value: 14, epsilon: 0.1 } }, "out");
+    evaluatePacket(14, { approx: { value: 14, epsilon: 0 } }, "out");
+    assert.throws(
+      () =>
+        evaluatePacket(14.5, { approx: { value: 14, epsilon: 0.1 } }, "out"),
+      /within 0.1 of 14/,
+    );
+    assert.throws(
+      () =>
+        evaluatePacket(
+          Number.NaN,
+          { approx: { value: 14, epsilon: 0.1 } },
+          "out",
+        ),
+      /finite number/,
+    );
+    assert.throws(
+      () =>
+        evaluatePacket(
+          14,
+          { approx: { value: Number.NaN, epsilon: 0.1 } },
+          "out",
+        ),
+      /finite 'value'/,
+    );
+    assert.throws(
+      () => evaluatePacket(14, { approx: { value: 14, epsilon: -1 } }, "out"),
+      /non-negative 'epsilon'/,
+    );
+  });
   it("includeKeys takes keys from any value without an upfront type check", () => {
     evaluatePacket(42, { includeKeys: [] }, "out");
     assert.throws(

@@ -44,18 +44,39 @@ describe("fbp-spec-runner CLI", () => {
         ...cliRunnerArgs(),
         "--base-dir",
         "spec/fixtures/project",
-        "spec/fixtures/repeat.yaml",
-        "spec/fixtures/accumulate.yaml",
-        "spec/fixtures/multi.yaml",
+        "spec/fixtures/datasheets/repeat.rec",
+        "spec/fixtures/datasheets/accumulate.rec",
+        "spec/fixtures/datasheets/graph.rec",
         "spec/fixtures/repeat.json",
-        "spec/fixtures/graph.yaml",
       ],
       { cwd: process.cwd() },
     );
-    assert.match(stdout, /sending a boolean/);
+    assert.match(stdout, /sending a number/);
     assert.match(stdout, /stateful sequence/);
-    assert.match(stdout, /sending through a graph fixture/);
-    assert.match(stdout, /sending through a JSON fixture graph/);
+    assert.match(stdout, /sending through a fixture graph/);
+    assert.doesNotMatch(stdout, /✖/);
+  });
+
+  it("runs recfile datasheet suites and exits zero", {
+    skip: skipSpawn,
+  }, async () => {
+    // The approx vector pair is parse-conformance only (Repeat echoes its
+    // input; no fixture project component low-passes a stream)
+    const { stdout } = await run(
+      process.execPath,
+      [
+        ...cliRunnerArgs(),
+        "--base-dir",
+        "spec/fixtures/project",
+        "spec/fixtures/datasheets/repeat.rec",
+        "spec/fixtures/datasheets/accumulate.rec",
+        "spec/fixtures/datasheets/graph.rec",
+      ],
+      { cwd: process.cwd() },
+    );
+    assert.match(stdout, /sending a number/);
+    assert.match(stdout, /stateful sequence/);
+    assert.match(stdout, /sending through a fixture graph/);
     assert.doesNotMatch(stdout, /✖/);
   });
 
@@ -69,7 +90,7 @@ describe("fbp-spec-runner CLI", () => {
           ...cliRunnerArgs(),
           "--base-dir",
           "spec/fixtures/project",
-          "spec/fixtures/failing.yaml",
+          "spec/fixtures/failing.rec",
         ],
         { cwd: process.cwd() },
       ),

@@ -272,7 +272,7 @@ class FbpParser {
     if (this.matchString("INPORT=")) {
       const node = this.parseNode();
       if (node !== FAIL && this.matchString(".")) {
-        const port = this.parsePortName();
+        const port = this.parsePort();
         if (port !== FAIL && this.matchString(":")) {
           const publicName = this.parsePortName();
           if (publicName !== FAIL) {
@@ -290,7 +290,7 @@ class FbpParser {
     if (this.matchString("OUTPORT=")) {
       const node = this.parseNode();
       if (node !== FAIL && this.matchString(".")) {
-        const port = this.parsePortName();
+        const port = this.parsePort();
         if (port !== FAIL && this.matchString(":")) {
           const publicName = this.parsePortName();
           if (publicName !== FAIL) {
@@ -813,7 +813,7 @@ class FbpParser {
 
   /**
    * @param {string} nodeName
-   * @param {string} port
+   * @param {string | { port: string, index?: number }} port
    * @param {string} publicName
    * @returns {void}
    */
@@ -821,18 +821,22 @@ class FbpParser {
     if (!this.inports) {
       this.inports = {};
     }
-    let portName = port;
+    let portName = typeof port === "object" ? port.port : port;
+    const index = typeof port === "object" ? port.index : undefined;
     let name = publicName;
     if (!this.caseSensitive) {
       name = name.toLowerCase();
       portName = portName.toLowerCase();
     }
-    this.inports[name] = { process: nodeName, port: portName };
+    this.inports[name] =
+      index != null
+        ? { process: nodeName, port: portName, index }
+        : { process: nodeName, port: portName };
   }
 
   /**
    * @param {string} nodeName
-   * @param {string} port
+   * @param {string | { port: string, index?: number }} port
    * @param {string} publicName
    * @returns {void}
    */
@@ -840,13 +844,17 @@ class FbpParser {
     if (!this.outports) {
       this.outports = {};
     }
-    let portName = port;
+    let portName = typeof port === "object" ? port.port : port;
+    const index = typeof port === "object" ? port.index : undefined;
     let name = publicName;
     if (!this.caseSensitive) {
       name = name.toLowerCase();
       portName = portName.toLowerCase();
     }
-    this.outports[name] = { process: nodeName, port: portName };
+    this.outports[name] =
+      index != null
+        ? { process: nodeName, port: portName, index }
+        : { process: nodeName, port: portName };
   }
 
   /**
