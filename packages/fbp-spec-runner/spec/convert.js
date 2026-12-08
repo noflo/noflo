@@ -38,7 +38,10 @@ async function tempCopy(sourcePath, targetName) {
  * Strip what the conversion documents as dropped: suite name, case
  * assertions, and non-first expectation operators (the runner evaluates
  * only the first operator of an expectation object; the datasheet keeps
- * exactly that one).
+ * exactly that one). Also normalizes the legacy side to the pairwise
+ * step-array model compiled datasheets always carry — single-step cases
+ * included, so array payloads cannot be misread as the legacy
+ * packet-list deviation.
  *
  * @param {Record<string, any>} suite
  * @returns {Record<string, any>}
@@ -48,18 +51,23 @@ function stripDropped(suite) {
   void name;
   for (const testCase of stripped.cases ?? []) {
     delete testCase.assertion;
-    const expectations = [testCase.expect].flat();
-    for (const step of expectations) {
-      for (const [portName, expectation] of Object.entries(step ?? {})) {
-        const list = Array.isArray(expectation) ? expectation : [expectation];
-        const reduced = list.map((entry) => {
-          if (Array.isArray(entry)) return entry;
-          const operator = Object.keys(entry).find((key) => key !== "path");
-          const reducedEntry = operator ? { [operator]: entry[operator] } : {};
-          if (entry.path !== undefined) reducedEntry.path = entry.path;
-          return reducedEntry;
-        });
-        step[portName] = Array.isArray(expectation) ? reduced : reduced[0];
+    testCase.inputs = [testCase.inputs ?? {}].flat();
+    if (testCase.expect !== undefined) {
+      testCase.expect = [testCase.expect].flat();
+      for (const step of testCase.expect) {
+        for (const [portName, expectation] of Object.entries(step ?? {})) {
+          const list = Array.isArray(expectation) ? expectation : [expectation];
+          const reduced = list.map((entry) => {
+            if (Array.isArray(entry)) return entry;
+            const operator = Object.keys(entry).find((key) => key !== "path");
+            const reducedEntry = operator
+              ? { [operator]: entry[operator] }
+              : {};
+            if (entry.path !== undefined) reducedEntry.path = entry.path;
+            return reducedEntry;
+          });
+          step[portName] = Array.isArray(expectation) ? reduced : reduced[0];
+        }
       }
     }
   }

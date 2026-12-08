@@ -7,8 +7,8 @@
   "cases": [
     {
       "name": "sending through a fixture graph",
-      "inputs": { "in": "through the graph" },
-      "expect": { "out": { "equals": "through the graph" } }
+      "inputs": [{ "in": "through the graph" }],
+      "expect": [{ "out": { "equals": "through the graph" } }]
     }
   ]
 }

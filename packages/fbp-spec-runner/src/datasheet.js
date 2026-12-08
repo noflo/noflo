@@ -11,7 +11,12 @@
  *   is semantically the projection of one fixture execution's event
  *   stream to the fixture boundary, grouped into steps: file order within
  *   a case defines the steps, each run of `Send-` lines is one step's
- *   port map, and `Expect-` lines bind to the most recent step.
+ *   port map, and `Expect-` lines bind to the most recent step. A
+ *   compiled case always uses the pairwise step-array form: `inputs`
+ *   (and `expect`, when the case asserts) are arrays of step objects,
+ *   one entry per step — single-step cases included. An array value
+ *   inside a step is a packet payload, so the compiled form cannot be
+ *   misread as the legacy packet-list deviation.
  *
  *   Grammar (the one page):
  *
@@ -302,10 +307,14 @@ export function parseDatasheet(text, source = "datasheet.rec") {
     if (currentCase.skip !== undefined) testCase.skip = currentCase.skip;
     if (currentCase.timeout !== undefined)
       testCase.timeout = currentCase.timeout;
+    // Single-step cases compile to the step-array form like every other
+    // case (never a bare port map): a bare-object `inputs` with an array
+    // value is exactly the legacy packet-list deviation, so the compiled
+    // model keeps one unambiguous shape
     if (steps.length === 1) {
-      testCase.inputs = steps[0];
+      testCase.inputs = [steps[0]];
       if (Object.keys(stepExpects[0]).length > 0) {
-        testCase.expect = modelExpectStep(stepExpects[0]);
+        testCase.expect = [modelExpectStep(stepExpects[0])];
       }
     } else {
       testCase.inputs = steps;

@@ -46,7 +46,7 @@ Expect-out: hello world
 
 Semantically, a case is the projection of one fixture execution's event stream to the fixture boundary, grouped into steps — the same telemetry vocabulary Flowtrace records, filtered to intent. Port names are case-sensitive; with no `Fixture` field, sends and expectations address the `Topic` component's own ports.
 
-Datasheets parse with no dependencies beyond the language core — the same vectors pin the rec→JSON compilation for cross-implementation readers such as MicroFlo's native evaluator.
+Datasheets parse with no dependencies beyond the language core — the same vectors pin the rec→JSON compilation for cross-implementation readers such as MicroFlo's native evaluator. Compiled cases always use the pairwise step-array form: `inputs` (and `expect`, when the case asserts) are arrays of step objects, one entry per step, single-step cases included, so an array value is unambiguously a packet payload and can never be misread as the legacy packet-list deviation; the loader remains permissive for legacy bare-object JSON suites.
 
 ## Running suites
 

@@ -3,15 +3,13 @@
   "cases": [
     {
       "name": "sending a number",
-      "inputs": { "in": 1000 },
-      "expect": { "out": { "equals": 1000 } }
+      "inputs": [{ "in": 1000 }],
+      "expect": [{ "out": { "equals": 1000 } }]
     },
     {
       "name": "sending a string with type and contents",
-      "inputs": { "in": "hello world" },
-      "expect": {
-        "out": [{ "type": "string" }, { "contains": "world" }]
-      }
+      "inputs": [{ "in": "hello world" }],
+      "expect": [{ "out": [{ "type": "string" }, { "contains": "world" }] }]
     },
     {
       "name": "stateless across steps",

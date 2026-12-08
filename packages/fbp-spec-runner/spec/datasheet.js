@@ -53,10 +53,13 @@ describe("recfile datasheet parsing", () => {
     // is asserted after the second packet
     assert.deepEqual(smooths.inputs, [{ Alpha: 0.5, In: 12 }, { In: 16 }]);
     assert.deepEqual(smooths.expect, [{}, { Out: { equals: 14 } }]);
-    assert.deepEqual(nanCase.inputs, { In: Number.NaN });
-    assert.deepEqual(nanCase.expect, {
-      error: { envelope: { code: "invalid_number" } },
-    });
+    // Single-step cases compile to the step-array form like any other
+    // case — never to a bare port map, which the legacy packet-list
+    // deviation would misread
+    assert.deepEqual(nanCase.inputs, [{ In: Number.NaN }]);
+    assert.deepEqual(nanCase.expect, [
+      { error: { envelope: { code: "invalid_number" } } },
+    ]);
   });
 
   it("parses NaN, Infinity and bareword values", () => {
@@ -76,11 +79,11 @@ describe("recfile datasheet parsing", () => {
       "test.rec",
     );
     const [literals, barewords] = suite.cases;
-    assert.ok(Number.isNaN(literals.inputs.In));
-    assert.equal(literals.inputs.Other, Number.NEGATIVE_INFINITY);
-    assert.equal(literals.expect.Out.equals, Number.POSITIVE_INFINITY);
-    assert.deepEqual(barewords.inputs, { In: "hello world", Flag: true });
-    assert.deepEqual(barewords.expect, { Out: { equals: "hello world" } });
+    assert.ok(Number.isNaN(literals.inputs[0].In));
+    assert.equal(literals.inputs[0].Other, Number.NEGATIVE_INFINITY);
+    assert.equal(literals.expect[0].Out.equals, Number.POSITIVE_INFINITY);
+    assert.deepEqual(barewords.inputs, [{ In: "hello world", Flag: true }]);
+    assert.deepEqual(barewords.expect, [{ Out: { equals: "hello world" } }]);
   });
 
   it("treats a run of Send- lines as one step, a repeated port or a send after expectations as a new step", () => {
@@ -110,14 +113,25 @@ describe("recfile datasheet parsing", () => {
     assert.deepEqual(suite.cases[1].expect, [{}, { Out: { equals: 3 } }]);
   });
 
+  it("compiles a single-step array send to the step-array form, not the legacy packet-list shape", () => {
+    const suite = parseDatasheet(
+      "%rec: FbpSpec\nTopic: T\nCase: array payload\nSend-In: [1, 2, 3]\nExpect-Out: equals [1, 2, 3]\n",
+      "test.rec",
+    );
+    // A bare-object `inputs` with an array value is exactly the legacy
+    // packet-list deviation: the compiled model must keep one shape
+    assert.deepEqual(suite.cases[0].inputs, [{ In: [1, 2, 3] }]);
+    assert.deepEqual(suite.cases[0].expect, [{ Out: { equals: [1, 2, 3] } }]);
+  });
+
   it("maps consecutive Expect- lines on a port to an AND list", () => {
     const suite = parseDatasheet(
       "%rec: FbpSpec\nTopic: T\nCase: anded\nSend-In: 5\nExpect-Out: above 4\nExpect-Out: below 6\n",
       "test.rec",
     );
-    assert.deepEqual(suite.cases[0].expect, {
-      Out: [{ above: 4 }, { below: 6 }],
-    });
+    assert.deepEqual(suite.cases[0].expect, [
+      { Out: [{ above: 4 }, { below: 6 }] },
+    ]);
   });
 
   it("maps a bare [] to the silence expectation", () => {
@@ -125,7 +139,7 @@ describe("recfile datasheet parsing", () => {
       "%rec: FbpSpec\nTopic: T\nCase: silent\nSend-In: 1\nExpect-Side: []\nExpect-Out: 1\n",
       "test.rec",
     );
-    assert.deepEqual(suite.cases[0].expect, { Side: [], Out: { equals: 1 } });
+    assert.deepEqual(suite.cases[0].expect, [{ Side: [], Out: { equals: 1 } }]);
   });
 
   it("parses Expect-Error with the predicate vocabulary and the envelope shorthand", () => {
@@ -142,12 +156,12 @@ describe("recfile datasheet parsing", () => {
       ].join("\n"),
       "test.rec",
     );
-    assert.deepEqual(suite.cases[0].expect, {
-      error: { envelope: { code: "invalid_number" } },
-    });
-    assert.deepEqual(suite.cases[1].expect, {
-      error: { path: "$.message", equals: "Foo" },
-    });
+    assert.deepEqual(suite.cases[0].expect, [
+      { error: { envelope: { code: "invalid_number" } } },
+    ]);
+    assert.deepEqual(suite.cases[1].expect, [
+      { error: { path: "$.message", equals: "Foo" } },
+    ]);
   });
 
   it("rejects malformed JSON-shaped values with the JSON error", () => {
@@ -174,10 +188,9 @@ describe("recfile datasheet parsing", () => {
       "%rec: FbpSpec\nTopic: T\nCase: c\nSend-v: 2.0.0-alpha.16\nSend-d: 2026-12-06\nExpect-Out: 2026-12-06\n",
       "test.rec",
     );
-    assert.deepEqual(suite.cases[0].inputs, {
-      v: "2.0.0-alpha.16",
-      d: "2026-12-06",
-    });
+    assert.deepEqual(suite.cases[0].inputs, [
+      { v: "2.0.0-alpha.16", d: "2026-12-06" },
+    ]);
   });
 
   it("parses the predicate vocabulary", () => {
@@ -201,19 +214,21 @@ describe("recfile datasheet parsing", () => {
       ].join("\n"),
       "test.rec",
     );
-    assert.deepEqual(suite.cases[0].expect, {
-      A: { equals: 7 },
-      B: { approx: { value: 14, epsilon: 0.01 } },
-      C: { above: 2 },
-      D: { below: 2 },
-      E: { type: "string" },
-      F: { contains: "world" },
-      G: { haveKeys: ["a", "b"] },
-      H: { includeKeys: ["c"] },
-      I: { noterror: true },
-      J: { envelope: { code: "boom" } },
-      K: { path: "$.x.y", equals: "alice" },
-    });
+    assert.deepEqual(suite.cases[0].expect, [
+      {
+        A: { equals: 7 },
+        B: { approx: { value: 14, epsilon: 0.01 } },
+        C: { above: 2 },
+        D: { below: 2 },
+        E: { type: "string" },
+        F: { contains: "world" },
+        G: { haveKeys: ["a", "b"] },
+        H: { includeKeys: ["c"] },
+        I: { noterror: true },
+        J: { envelope: { code: "boom" } },
+        K: { path: "$.x.y", equals: "alice" },
+      },
+    ]);
   });
 
   it("rejects silence mixed with other expectations on a port", () => {
@@ -300,7 +315,7 @@ describe("recfile datasheet parsing", () => {
       "test.rec",
     );
     assert.equal(suite.cases.length, 1);
-    assert.equal(suite.cases[0].inputs.In, 1);
+    assert.equal(suite.cases[0].inputs[0].In, 1);
   });
 });
 

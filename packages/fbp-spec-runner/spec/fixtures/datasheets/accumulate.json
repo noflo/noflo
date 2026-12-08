@@ -12,8 +12,8 @@
     },
     {
       "name": "in-range bounds",
-      "inputs": { "in": 5 },
-      "expect": { "out": [{ "above": 4 }, { "below": 6 }] }
+      "inputs": [{ "in": 5 }],
+      "expect": [{ "out": [{ "above": 4 }, { "below": 6 }] }]
     }
   ]
 }
