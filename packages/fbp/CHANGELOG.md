@@ -4,6 +4,8 @@
 ### Added
 - Package README with a full `.fbp` language reference (processes, connections, array ports, IIPs, exports, metadata, annotations)
 - Edge metadata support: connections may carry metadata on the arrow (`A OUT -(key=value)> IN B`), parsed to `connection.metadata` and rendered by `toFBP`; known numeric keys (`x`, `y`, `ui.x`, `ui.y`, `highWaterMark`) are cast to numbers, other values are typed by the editor-side metadata catalog
+### Changed
+- `toFBP()` no longer writes visual coordinates into `.fbp` source — both the canonical `x`/`y` and the legacy `ui.x`/`ui.y` spellings (Volvelle plain-text conformance, `file_formats.md` §4.4: coordinates are view state and stay out of the canonical graph file). The parser still accepts coordinate suffixes for legacy files; UI shells persist layout through the `.layout.tsv` sidecar (`serializeLayout`/`applyLayout` in `@noflo/graph`)
 
 ## [2.0.0-alpha.16] - 2026-12-02
 

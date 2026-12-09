@@ -25,7 +25,7 @@ before(() => {
     "components/BrowserThing.js",
     "components/NodeThing.js",
     "components/AssemblyThing.js",
-    "graphs/Pipeline.fbp",
+    "graphs/pipeline.fbp",
     "spec/BrowserThing.yaml",
   ]) {
     assert.ok(
@@ -109,7 +109,7 @@ describe("generateManifest", () => {
       "testlib/BrowserThing",
       "testlib/NodeThing",
       "testlib/CustomName",
-      "testlib/Pipeline",
+      "testlib/pipeline",
     ]);
   });
 
@@ -188,7 +188,7 @@ describe("generateManifest", () => {
   it("derives graph signatures statically and lists references", () => {
     const pipeline =
       /** @type {import("../src/index.js").ManifestComponent} */ (
-        manifest.components.find((c) => c.name === "testlib/Pipeline")
+        manifest.components.find((c) => c.name === "testlib/pipeline")
       );
     assert.equal(pipeline.type, "subgraph");
     assert.deepEqual(
@@ -216,7 +216,7 @@ describe("generateManifest", () => {
   it("computes graph platforms from its references", () => {
     const pipeline =
       /** @type {import("../src/index.js").ManifestComponent} */ (
-        manifest.components.find((c) => c.name === "testlib/Pipeline")
+        manifest.components.find((c) => c.name === "testlib/pipeline")
       );
     // BrowserThing is browser-capable; otherlib/Thing and
     // legacy/LegacyThing have no published manifests, so they qualify

@@ -52,6 +52,8 @@ describe("node_modules discovery contract", () => {
 
   it("discovers graph components from the graphs directory", async () => {
     const list = registry.list();
+    // The component name comes from the graph's properties.id, not the
+    // (lowercase, Volvelle-conformant) filename
     assert.ok(Object.keys(list).includes("discoveryroot/SomeGraph"));
     const definition = await registry.get("discoveryroot/SomeGraph");
     assert.ok(definition instanceof GraphModel);

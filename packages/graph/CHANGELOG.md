@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- `.layout.tsv` view-state sidecar adapters: `serializeLayout` renders a graph's `x`/`y` coordinates as a headered TSV keyed by `entity_id`, and `applyLayout` merges a sidecar back onto a model through the metadata setters. With `toFBP` no longer writing coordinates, this is where UI layout travels (Volvelle plain-text conformance, `file_formats.md` §4.3/§4.4: the canonical `.fbp` file carries no visual coordinates)
 
 ## [2.0.0-alpha.16] - 2026-12-02
 

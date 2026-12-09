@@ -137,8 +137,8 @@ describe("example schemas dogfood", () => {
     assert.deepEqual(engine.guard, { type: "string" });
   });
 
-  it("the BuildCar run releases a message that validates against car/car", async () => {
-    const component = await loadExample("BuildCar");
+  it("the build-car run releases a message that validates against car/car", async () => {
+    const component = await loadExample("build-car");
     const { inSocket, results } = wire(component);
 
     inSocket.send(new noflo.IP("data", { errors: [], id: 7 }));

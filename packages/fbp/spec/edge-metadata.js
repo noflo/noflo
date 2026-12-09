@@ -142,6 +142,8 @@ describe("edge metadata: toFBP", () => {
       groups: [],
     });
     const reparsed = parse(source);
-    assert.deepEqual(reparsed.connections[0].metadata, { note: "n-1.2", x: 3 });
+    // x is a coordinate: view state that toFBP never writes back
+    // (file_formats.md §4.4); the expressible note survives the round trip
+    assert.deepEqual(reparsed.connections[0].metadata, { note: "n-1.2" });
   });
 });

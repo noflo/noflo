@@ -7,7 +7,7 @@
   "npm": "example",
   "jsr": null,
   "source": null,
-  "revision": "da8f1d2a152c70d9e808eac529fedc5c373d10d0",
+  "revision": "e86b76bc1ed16921889c02592392d178a0525efb",
   "loader": false,
   "namespaces": {},
   "schemas": {
@@ -1081,8 +1081,8 @@
       ]
     },
     {
-      "name": "example/BuildBody",
-      "path": "graphs/BuildBody.json",
+      "name": "example/build-body",
+      "path": "graphs/build-body.json",
       "type": "subgraph",
       "description": "",
       "icon": "sitemap",
@@ -1148,8 +1148,8 @@
       ]
     },
     {
-      "name": "example/BuildCar",
-      "path": "graphs/BuildCar.json",
+      "name": "example/build-car",
+      "path": "graphs/build-car.json",
       "type": "subgraph",
       "description": null,
       "icon": null,
@@ -1195,8 +1195,8 @@
       "references": [
         "example/Order",
         "example/SplitAssemblies",
-        "example/BuildBody",
-        "example/BuildChassis",
+        "example/build-body",
+        "example/build-chassis",
         "example/CombineAssemblies",
         "example/Release"
       ],
@@ -1205,8 +1205,8 @@
       ]
     },
     {
-      "name": "example/BuildChassis",
-      "path": "graphs/BuildChassis.json",
+      "name": "example/build-chassis",
+      "path": "graphs/build-chassis.json",
       "type": "subgraph",
       "description": null,
       "icon": null,

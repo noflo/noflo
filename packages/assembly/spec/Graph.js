@@ -46,8 +46,8 @@ const wire = (component) => {
 };
 
 describe("Assembly graphs", () => {
-  it("BuildChassis builds a car chassis in a pipeline", async () => {
-    const component = await loadExample("BuildChassis");
+  it("build-chassis builds a car chassis in a pipeline", async () => {
+    const component = await loadExample("build-chassis");
     const { inSocket, results } = wire(component);
     inSocket.post(new noflo.IP("data", { errors: [], id: 123 }));
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -63,8 +63,8 @@ describe("Assembly graphs", () => {
     await component.tearDown();
   });
 
-  it("BuildBody builds a car body in a branching graph", async () => {
-    const component = await loadExample("BuildBody");
+  it("build-body builds a car body in a branching graph", async () => {
+    const component = await loadExample("build-body");
     const { inSocket, results } = wire(component);
     inSocket.post(new noflo.IP("data", { errors: [], id: 123 }));
     await new Promise((resolve) => setTimeout(resolve, 200));
@@ -81,8 +81,8 @@ describe("Assembly graphs", () => {
     await component.tearDown();
   });
 
-  it("BuildCar builds a whole car with subgraphs", async () => {
-    const component = await loadExample("BuildCar");
+  it("build-car builds a whole car with subgraphs", async () => {
+    const component = await loadExample("build-car");
     const { inSocket, results } = wire(component);
     inSocket.post(new noflo.IP("data", { errors: [], id: 1 }));
     await new Promise((resolve) => setTimeout(resolve, 500));

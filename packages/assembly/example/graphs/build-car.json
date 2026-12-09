@@ -1,5 +1,5 @@
 {
-  "name": "BuildCar",
+  "name": "build-car",
   "nodes": [
     {
       "id": "Order",
@@ -11,11 +11,11 @@
     },
     {
       "id": "BuildBody",
-      "component": "example/BuildBody"
+      "component": "example/build-body"
     },
     {
       "id": "BuildChassis",
-      "component": "example/BuildChassis"
+      "component": "example/build-chassis"
     },
     {
       "id": "Combine",

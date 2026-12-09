@@ -119,7 +119,7 @@ describe("toFBP", () => {
     assert.equal(parsed.connections[0].data, "it's here");
   });
 
-  it("renders x/y metadata and drops non-expressible values", () => {
+  it("renders expressible metadata and drops coordinates and non-expressible values", () => {
     const source = toFBP({
       nodes: [
         {
@@ -132,16 +132,16 @@ describe("toFBP", () => {
       iips: [],
       exports: [],
     });
-    assert.equal(source.trim(), "N(Comp:note=hello,x=10,y=22)");
+    assert.equal(source.trim(), "N(Comp:note=hello)");
     const parsed = parse(source);
-    assert.deepEqual(parsed.processes.N.metadata, {
-      x: 10,
-      y: 22,
-      note: "hello",
-    });
+    assert.deepEqual(parsed.processes.N.metadata, { note: "hello" });
   });
 
-  it("round-trips float coordinates through the extended grammar", () => {
+  it("drops coordinates from output; the extended grammar stays parse-side", () => {
+    // Volvelle file_formats.md §4.4: visual coordinates are view state and
+    // never land in the canonical .fbp source. Legacy files that carry them
+    // still parse (packages/fbp/spec/extension.js); the sidecar
+    // (@noflo/graph serializeLayout) is where layout travels.
     const source = toFBP({
       nodes: [
         {
@@ -154,9 +154,56 @@ describe("toFBP", () => {
       iips: [],
       exports: [],
     });
-    assert.equal(source.trim(), "N(Comp:x=10.5,y=-22.5)");
+    assert.equal(source.trim(), "N(Comp)");
     const parsed = parse(source);
-    assert.deepEqual(parsed.processes.N.metadata, { x: 10.5, y: -22.5 });
+    assert.equal(parsed.processes.N.metadata, undefined);
+  });
+
+  it("drops the legacy ui.x/ui.y coordinate spellings too", () => {
+    const source = toFBP({
+      nodes: [
+        {
+          entity_id: "N",
+          component: "Comp",
+          metadata: { "ui.x": 10, "ui.y": -22, note: "hello" },
+        },
+        { entity_id: "M", component: "b" },
+      ],
+      edges: [
+        {
+          entity_id: "e1",
+          from: { node: "N", port: "out" },
+          to: { node: "M", port: "in" },
+          metadata: { "ui.x": 3, "ui.y": 4, highWaterMark: 100 },
+        },
+      ],
+      iips: [],
+      exports: [],
+    });
+    assert.equal(
+      source.trim(),
+      "N(Comp:note=hello) out -(highWaterMark=100)> in M(b)",
+    );
+  });
+
+  it("drops coordinates from edge metadata", () => {
+    const source = toFBP({
+      nodes: [
+        { entity_id: "A", component: "a" },
+        { entity_id: "B", component: "b" },
+      ],
+      edges: [
+        {
+          entity_id: "e1",
+          from: { node: "A", port: "out" },
+          to: { node: "B", port: "in" },
+          metadata: { x: 3, y: 4, note: "n-1.2" },
+        },
+      ],
+      iips: [],
+      exports: [],
+    });
+    assert.equal(source.trim(), "A(a) out -(note=n-1.2)> in B(b)");
   });
 
   it("renders deterministically", () => {

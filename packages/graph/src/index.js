@@ -4,8 +4,8 @@
  * @module @noflo/graph
  * @description `@noflo/graph` — the native graph model for NoFlo 2.x
  *   (work document #10): nodes, edges, IIPs, exports, and groups over one
- *   entity model with plain and CRDT operation modes, plus FBP JSON as an
- *   interchange adapter.
+ *   entity model with plain and CRDT operation modes, plus FBP JSON and
+ *   the `.layout.tsv` view-state sidecar as interchange adapters.
  */
 
 /* @ts-self-types="./index.d.ts" */
@@ -18,6 +18,7 @@ export {
 } from "./graph/entities.js";
 export { exportFbpJson, importFbpJson } from "./graph/fbpJson.js";
 export { GraphModel } from "./graph/GraphModel.js";
+export { applyLayout, serializeLayout } from "./graph/layoutTsv.js";
 export { toDOT } from "./toDot.js";
 
 /**

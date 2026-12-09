@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- The example package's graph files are renamed to lowercase (Volvelle plain-text filename conformance, `file_formats.md` §2): `BuildCar.json` → `build-car.json`, `BuildBody.json` → `build-body.json`, `BuildChassis.json` → `build-chassis.json`. The graphs carry no explicit id, so the registered subgraph component names follow the filenames (`example/build-car`, `example/build-body`, `example/build-chassis`), and the committed generated `noflo.json` manifest is regenerated to match
 
 ## [2.0.0-alpha.16] - 2026-12-02
 

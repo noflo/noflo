@@ -1,5 +1,5 @@
 {
-  "name": "BuildBody",
+  "name": "build-body",
   "nodes": [
     {
       "id": "BuildBase",
