@@ -29,6 +29,8 @@ const debugPort = createDebug("noflo:ports");
  * the way a component receives Information Packets.
  */
 export default class InPort extends BasePort {
+  static portDirection = /** @type {"in"|"out"|null} */ ("in");
+
   /**
    * Create an input port. Control and scoping behavior default to
    * non-control and scoped respectively; the buffer structures are
@@ -44,7 +46,7 @@ export default class InPort extends BasePort {
     if (opts.scoped == null) {
       opts.scoped = true;
     }
-    super(opts);
+    super(opts, "in");
 
     /**
      * Port configuration, including datatype, schema, and control/scoping behavior

@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Changed
+- The std catalog's `bang` entry documents the inport-only semantics: an inport of this type causes an activation, and the IP is eaten regardless of its contents; outports cannot declare it, and outports emitting a bare signal declare `boolean` instead
 ### Fixed
 - The streamable trace file walker (`msgpackValueLength`) mis-walked msgpack `array16`/`array32`/`map16`/`map32` values by treating the length-prefix bytes as elements, splitting frames at the wrong boundary whenever a container exceeded the 15-element fixarray limit (e.g. a chunk flushing 16+ events)
 

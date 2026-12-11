@@ -3272,7 +3272,7 @@ describe("Component", () => {
           stop: { datatype: "bang" },
         },
         outPorts: {
-          out: { datatype: "bang" },
+          out: { datatype: "boolean" },
           err: { datatype: "object" },
         },
         timer: null,

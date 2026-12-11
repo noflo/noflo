@@ -73,7 +73,7 @@ class Ports extends EventBase {
       this.ports[name] = maybePort;
     } else {
       const Model = this.model;
-      this.ports[name] = new Model(options);
+      this.ports[name] = new Model(options, Model.portDirection);
     }
 
     this[name] = this.ports[name];

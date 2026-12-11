@@ -27,6 +27,8 @@ const debugPort = createDebug("noflo:ports");
  * are the way a component sends Information Packets.
  */
 export default class OutPort extends BasePort {
+  static portDirection = /** @type {"in"|"out"|null} */ ("out");
+
   /**
    * Create an output port. Ports are scoped by default.
    *
@@ -37,7 +39,7 @@ export default class OutPort extends BasePort {
     if (opts.scoped == null) {
       opts.scoped = true;
     }
-    super(opts);
+    super(opts, "out");
 
     /**
      * Port configuration, including datatype, schema, and scoping behavior
