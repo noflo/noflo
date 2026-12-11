@@ -49,7 +49,7 @@
     },
     "bang": {
       "opaque": true,
-      "description": "Unit packet — no payload to validate."
+      "description": "Unit packet — no payload to validate. Inport-only datatype: an inport of this type causes an activation, and the IP is eaten regardless of its contents; outports cannot declare it. Outports emitting a bare signal declare boolean instead."
     },
     "buffer": {
       "opaque": true,

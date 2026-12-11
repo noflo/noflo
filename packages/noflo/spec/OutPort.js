@@ -74,6 +74,18 @@ describe("Outport Port", () => {
       p.detach(s3);
     });
   });
+  describe("with datatype validation", () => {
+    it("should reject the inport-only bang datatype", () => {
+      assert.throws(
+        () => new noflo.OutPort({ datatype: "bang" }),
+        /inport-only/,
+      );
+      assert.throws(
+        () => new noflo.OutPorts({ out: { datatype: "bang" } }),
+        /inport-only/,
+      );
+    });
+  });
   describe("with IP objects", () => {
     let s1 = null;
     let s2 = null;

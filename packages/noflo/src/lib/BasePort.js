@@ -23,11 +23,17 @@ const validTypes = [
   "boolean",
   "color",
   "date",
-  "bang",
   "function",
   "buffer",
   "stream",
 ];
+
+// Datatypes that are valid on inports only. `bang` is not a statement about
+// the IP payload but about the consuming side: an inport of this type causes
+// an activation, and the IP is eaten regardless of its contents. That makes
+// no sense on the sending side, so outports cannot declare it. Ports that
+// route an IP forward regardless of its contents use `all`
+const inportOnlyTypes = ["bang"];
 
 /**
  * @typedef {Object} BaseOptions - Options for configuring all types of ports
@@ -45,9 +51,12 @@ const validTypes = [
 /**
  * @template {BaseOptions} BaseportOptions
  * @param {BaseportOptions} options
+ * @param {"in"|"out"} direction - The port direction the options are applied
+ *   to; some datatypes are direction-specific (the inport-only `bang`;
+ *   port-contract vocabulary, proposed work document #50)
  * @return {BaseportOptions}
  */
-function handleOptions(options) {
+function handleOptions(options, direction) {
   // We default to the `all` type if no explicit datatype
   // was provided
   const datatype = options.datatype || "all";
@@ -55,10 +64,18 @@ function handleOptions(options) {
   // By default ports are not required for graph execution
   const required = options.required || false;
 
-  // Ensure datatype defined for the port is valid
-  if (validTypes.indexOf(datatype) === -1) {
+  // Ensure datatype defined for the port is valid, respecting the
+  // direction-specific vocabulary: `bang` is inport-only
+  const validForDirection =
+    direction === "in" ? validTypes.concat(inportOnlyTypes) : validTypes;
+  if (validForDirection.indexOf(datatype) === -1) {
+    if (direction === "out" && inportOnlyTypes.indexOf(datatype) !== -1) {
+      throw new Error(
+        `Invalid port datatype '${datatype}' specified for an outport: it is an inport-only datatype — its IPs cause an activation and are eaten regardless of their contents, which makes no sense on the sending side`,
+      );
+    }
     throw new Error(
-      `Invalid port datatype '${datatype}' specified, valid are ${validTypes.join(", ")}`,
+      `Invalid port datatype '${datatype}' specified, valid are ${validForDirection.join(", ")}`,
     );
   }
 
@@ -104,13 +121,20 @@ function handleOptions(options) {
 }
 
 export default class BasePort extends EventBase {
+  /** The port direction this class represents, or null for the direction-agnostic base. Overridden by InPort and OutPort */
+  static portDirection = /** @type {"in"|"out"|null} */ (null);
+
   /**
    * @param {BaseOptions} options
+   * @param {"in"|"out"} direction - The port direction, passed in by the
+   *   {@link import("./InPort.js").default|InPort} and
+   *   {@link import("./OutPort.js").default|OutPort} subclasses for
+   *   direction-specific option validation
    */
-  constructor(options) {
+  constructor(options, direction) {
     super();
     // Options holds all options of the current port
-    this.options = handleOptions(options);
+    this.options = handleOptions(options, direction);
     // Sockets list contains all currently attached
     // connections to the port
     /** @type {Array<import("./InternalSocket.js").InternalSocket|void>} */

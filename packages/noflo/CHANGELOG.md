@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- `bang` is an inport-only datatype (proposed work document #50): it marks an inport whose IPs cause an activation and are eaten regardless of their contents — a statement about the consuming side, not the payload — so outports now reject the declaration at port construction. The two spec generators that declared `bang` outports declare `boolean` instead (they emit `true` ticks). Inport behavior is unchanged
 
 ## [2.0.0-alpha.16] - 2026-12-02
 

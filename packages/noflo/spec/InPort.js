@@ -26,6 +26,12 @@ describe("Inport Port", () => {
       assert.equal(p.getSchema(), "text/url");
     });
   });
+  describe("with the inport-only bang datatype", () => {
+    const p = new noflo.InPort({ datatype: "bang" });
+    it("should retain the type", () => {
+      assert.equal(p.getDataType(), "bang");
+    });
+  });
   describe("without attached sockets", () => {
     const p = new noflo.InPort();
     it("should not be attached", () => {

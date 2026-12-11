@@ -127,7 +127,7 @@ const processGenerator = () => {
   const c = new noflo.Component();
   c.inPorts.add("start", { datatype: "bang" });
   c.inPorts.add("stop", { datatype: "bang" });
-  c.outPorts.add("out", { datatype: "bang" });
+  c.outPorts.add("out", { datatype: "boolean" });
   c.autoOrdering = false;
 
   const cleanUp = () => {
