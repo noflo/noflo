@@ -100,8 +100,41 @@ describe("telemetry: subscriptions", () => {
   it("registers subscriptions from 0x30 frames", async () => {
     const { telemetry, server } = await wiredServer();
     subscribe(server);
-    assert.equal(telemetry.subscriptions.size, 1);
-    assert.equal(telemetry.subscriptions.get("sub-1").targetType, "network");
+    assert.equal(telemetry.byContext.size, 1);
+    assert.equal(
+      telemetry.byContext.get("link-1").get("sub-1").targetType,
+      "network",
+    );
+  });
+
+  it("scopes the sub id namespace per context", async () => {
+    // The sub id is client-chosen data: two contexts using the same id
+    // (including the shipped client default) must each keep their own
+    // subscription, not overwrite one another (work document #59
+    // finding 3).
+    const { server, telemetry, transport, host } = await wiredServer();
+    subscribe(server, "noflo-client-telemetry", "link-1");
+    subscribe(server, "noflo-client-telemetry", "link-2");
+    assert.equal(telemetry.byContext.size, 2);
+    assert.equal(telemetry.byContext.get("link-1").size, 1);
+    assert.equal(telemetry.byContext.get("link-2").size, 1);
+    host.emit("ip", { type: "data", data: 1 });
+    telemetry.flushAll();
+    const chunks = wire(transport).map((entry) => entry.context);
+    assert.deepEqual(chunks.sort(), ["link-1", "link-2"]);
+  });
+
+  it("cancels the replaced subscription's timer on re-subscribe", async () => {
+    const { server, telemetry } = await wiredServer();
+    subscribe(server, "sub-1", "link-1");
+    const first = telemetry.byContext.get("link-1").get("sub-1");
+    // An event arms the flush timer; the re-subscription must cancel it.
+    telemetry.record(EVENT_TYPE.DATA, 1);
+    assert.ok(first.timer, "the timer armed");
+    subscribe(server, "sub-1", "link-1");
+    const second = telemetry.byContext.get("link-1").get("sub-1");
+    assert.notEqual(second, first, "the subscription was replaced");
+    assert.equal(first.timer, null, "the replaced timer was cancelled");
   });
 
   it("drops subscriptions with their link context", async () => {
@@ -109,7 +142,8 @@ describe("telemetry: subscriptions", () => {
     subscribe(server, "sub-1", "link-1");
     subscribe(server, "sub-2", "link-2");
     telemetry.dropContext("link-1");
-    assert.deepEqual([...telemetry.subscriptions.keys()], ["sub-2"]);
+    assert.deepEqual([...telemetry.byContext.keys()], ["link-2"]);
+    assert.deepEqual([...telemetry.byContext.get("link-2").keys()], ["sub-2"]);
   });
 
   it("enforces the per-context subscription budget", async () => {
@@ -137,12 +171,15 @@ describe("telemetry: subscriptions", () => {
     subscribe(server, "sub-3", "link-1");
     assert.equal(limited.length, 1);
     assert.equal(limited[0].subId, "sub-3");
-    assert.deepEqual([...telemetry.subscriptions.keys()], ["sub-1", "sub-2"]);
+    assert.deepEqual(
+      [...telemetry.byContext.get("link-1").keys()],
+      ["sub-1", "sub-2"],
+    );
     // Another context has its own budget.
     await server.authorize("link-2", "test-identity");
     subscribe(server, "sub-3", "link-2");
     assert.equal(limited.length, 1);
-    assert.ok(telemetry.subscriptions.has("sub-3"));
+    assert.ok(telemetry.byContext.get("link-2").has("sub-3"));
   });
 
   it("caps the subscription buffer and reports the overflow", async () => {
