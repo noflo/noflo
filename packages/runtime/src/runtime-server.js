@@ -246,6 +246,15 @@ export class RuntimeServer extends EventTarget {
    * @returns {Promise<void>}
    */
   async sendCarried(bytes, context, capability) {
+    if ((this.grantedFor(context) & capability) !== capability) {
+      // The context's grant does not cover this frame's command family:
+      // suppress the delivery, mirroring the inbound notpermitted path.
+      // A capability revoked mid-link (refreshAuthorizations) bites the
+      // next send instead of leaking carried frames to a revoked peer
+      // (work document #59 finding 2).
+      this.#emit("notpermitted", { context, required: capability });
+      return;
+    }
     if (!this.carriage || this.carriage.fits(bytes, context)) {
       this.send(bytes, context);
       return;

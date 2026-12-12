@@ -179,6 +179,36 @@ describe("RuntimeServer permissions (DACAR)", () => {
     assert.equal(dropped.length, 1);
   });
 
+  it("suppresses carried sends for contexts lacking the capability", async () => {
+    const transport = capture();
+    const serverPolicy = staticPolicy({ aabb: ["GRAPH_READ"] });
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: transport.send,
+      capabilities: ["GRAPH_READ", "TELEMETRY_READ"],
+    });
+    await server.authorize("link-1", "aabb");
+    /** @type {any[]} */
+    const dropped = [];
+    server.addEventListener("notpermitted", (event) =>
+      dropped.push(event.detail),
+    );
+    const bytes = new Uint8Array([1, 2, 3]);
+    // The context holds GRAPH_READ only: a carried frame gated on
+    // TELEMETRY_READ is suppressed (work document #59 finding 2).
+    await server.sendCarried(bytes, "link-1", CAPABILITY.TELEMETRY_READ);
+    assert.equal(transport.log.sent.length, 1); // only the 0x02 response
+    assert.equal(dropped.length, 1);
+    assert.equal(dropped[0].required, CAPABILITY.TELEMETRY_READ);
+    // The granted command family is delivered.
+    await server.sendCarried(bytes, "link-1", CAPABILITY.GRAPH_READ);
+    assert.equal(transport.log.sent.length, 2);
+    // A never-authorized context is denied like any other.
+    await server.sendCarried(bytes, "other-link", CAPABILITY.GRAPH_READ);
+    assert.equal(transport.log.sent.length, 2);
+    assert.equal(dropped.length, 2);
+  });
+
   it("keeps the global mask when no permissions store is configured", async () => {
     const transport = capture();
     const serverPolicy = staticPolicy();
