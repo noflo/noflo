@@ -446,7 +446,7 @@ export class GraphProtocol {
           // schema enforcement (work document #37 §6)
           const verdict = checkPacketGuard({
             resolveSignature: this.signatureResolver,
-            component: this.graph.node(definition.to.node)?.component ?? "",
+            component: graph.node(definition.to.node)?.component ?? "",
             port: definition.to.port,
             isInport: true,
             value: definition.data,
@@ -468,10 +468,10 @@ export class GraphProtocol {
           graph.addGroup(definition);
           break;
         case OP_TYPE.TOMBSTONE:
-          this.#tombstone(entityId);
+          this.#tombstone(graph, entityId);
           break;
         case OP_TYPE.UI_METADATA:
-          return this.#applyMetadata(entityId, payload);
+          return this.#applyMetadata(graph, entityId, payload);
         default:
           throw new ProtocolError("unknown op_type", CMD_CRDT_UPDATE);
       }
@@ -491,63 +491,73 @@ export class GraphProtocol {
   }
 
   /**
+   * Tombstone one entity on the operation's target graph. The graph is
+   * passed explicitly: a plane-scoped op must never fall through to the
+   * main graph (work document #59 finding 1).
+   *
+   * @param {import("@noflo/graph").GraphModel} graph The op's target graph.
    * @param {string|null} entityId
    * @returns {void}
    */
-  #tombstone(entityId) {
+  #tombstone(graph, entityId) {
     if (entityId === null || entityId === undefined) {
       throw new ProtocolError(
         "tombstone requires an entity_id",
         CMD_CRDT_UPDATE,
       );
     }
-    if (this.graph.hasNode(entityId)) {
-      this.graph.removeNode(entityId);
-    } else if (this.graph.edge(entityId)) {
-      this.graph.removeEdge(entityId);
-    } else if (this.graph.iip(entityId)) {
-      this.graph.removeIIP(entityId);
-    } else if (this.graph.export(entityId)) {
-      this.graph.removeExport(entityId);
-    } else if (this.graph.group(entityId)) {
-      this.graph.removeGroup(entityId);
+    if (graph.hasNode(entityId)) {
+      graph.removeNode(entityId);
+    } else if (graph.edge(entityId)) {
+      graph.removeEdge(entityId);
+    } else if (graph.iip(entityId)) {
+      graph.removeIIP(entityId);
+    } else if (graph.export(entityId)) {
+      graph.removeExport(entityId);
+    } else if (graph.group(entityId)) {
+      graph.removeGroup(entityId);
     }
     // Unknown entity: idempotent no-op.
   }
 
   /**
+   * Apply one metadata op on the operation's target graph. The graph is
+   * passed explicitly: a plane-scoped op must never fall through to the
+   * main graph (work document #59 finding 1).
+   *
+   * @param {import("@noflo/graph").GraphModel} graph The op's target graph.
    * @param {string|null} entityId
    * @param {Record<string, any>} payload
    * @returns {boolean} Whether the metadata was applied to a known target.
    */
-  #applyMetadata(entityId, payload) {
+  #applyMetadata(graph, entityId, payload) {
     if (entityId === null || entityId === undefined) {
       for (const [key, value] of Object.entries(payload ?? {})) {
-        this.graph.setGraphMetadata(key, value);
+        graph.setGraphMetadata(key, value);
       }
       return true;
     }
     /** @type {Array<[any, (key: string, value: any) => void]>} */
     const targets = [
       [
-        this.graph.node(entityId),
-        (key, value) => this.graph.setNodeMetadata(entityId, key, value),
+        graph.node(entityId),
+        (key, value) => graph.setNodeMetadata(entityId, key, value),
       ],
       [
-        this.graph.edge(entityId),
-        (key, value) => this.graph.setEdgeMetadata(entityId, key, value),
+        graph.edge(entityId),
+        (key, value) => graph.setEdgeMetadata(entityId, key, value),
       ],
       [
-        this.graph.iip(entityId),
-        (key, value) => this.graph.setIIPMetadata(entityId, key, value),
+        graph.iip(entityId),
+        (key, value) => graph.setIIPMetadata(entityId, key, value),
       ],
       [
-        this.graph.export(entityId),
-        (key, value) => this.graph.setExportMetadata(entityId, key, value),
+        graph.export(entityId),
+        (key, value) => graph.setExportMetadata(entityId, key, value),
       ],
       [
-        this.graph.group(entityId),
-        (key, value) => this.graph.setGroupMetadata(entityId, key, value),
+        graph.group(entityId),
+        (key, value) => graph.setGroupMetadata(entityId, key, value),
       ],
     ];
     const target = targets.find(([entity]) => entity);

@@ -158,6 +158,9 @@ describe("0x33 carriage on registry replies", () => {
     await new Promise((resolve) => setTimeout(resolve, 4));
     // The single-giant-component edge: shrink the peer MDU instead
     const tiny = { mdu: 40 };
+    // A carried send is capability-gated like any delivery: the fake
+    // small-MDU context is a link, so it must be authorized.
+    await server.authorize(tiny, "test-identity");
     server.handlers.get(0x23)({ names: ["mylib/Comp0"] }, tiny);
     await new Promise((resolve) => setTimeout(resolve, 4));
     const frames = log.sent.filter((e) => e.bytes[1] !== 0x02);

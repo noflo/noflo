@@ -16,6 +16,35 @@ describe("Inport Port", () => {
       assert.equal(p.isAddressable(), false);
     });
   });
+  describe("with packet-carried keys that collide with Object.prototype", () => {
+    // Scope and index are packet-carried data: a scope such as `__proto__`
+    // or `toString` used to resolve through Object.prototype on the keyed
+    // buffer objects, no buffer was created, and the push threw — the
+    // packet was lost and the error escalated (work document #59 finding 5)
+    it("buffers and delivers a packet scoped __proto__", () => {
+      const p = new noflo.InPort({ datatype: "string" });
+      p.handleIP(new noflo.IP("data", "hello", { scope: "__proto__" }));
+      assert.equal(p.has("__proto__", null, () => () => true), true);
+      const ip = p.get("__proto__");
+      assert.equal(ip.data, "hello");
+      // The second packet in the same scope is buffered, not lost.
+      p.handleIP(new noflo.IP("data", "world", { scope: "__proto__" }));
+      assert.equal(p.get("__proto__").data, "world");
+    });
+
+    it("buffers and delivers a packet scoped toString", () => {
+      const p = new noflo.InPort({ datatype: "string" });
+      p.handleIP(new noflo.IP("data", "hello", { scope: "toString" }));
+      assert.equal(p.get("toString").data, "hello");
+    });
+
+    it("buffers and delivers a packet indexed on an inherited key name", () => {
+      const p = new noflo.InPort({ datatype: "string", addressable: true });
+      p.handleIP(new noflo.IP("data", "hello"), "constructor");
+      assert.equal(p.get(null, "constructor").data, "hello");
+    });
+  });
+
   describe("with custom type", () => {
     const p = new noflo.InPort({
       datatype: "string",

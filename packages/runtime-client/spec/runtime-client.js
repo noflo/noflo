@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   decodeCompDetailReq,
   decodeCrdtUpdate,
+  decodeAnnounceAppData,
   encodeAnnounceAppData,
   encodeCompDetailRes,
   encodeOpRejected,
@@ -321,11 +322,26 @@ describe("discoverRuntime", () => {
           return this.requestPath(hash);
         },
       },
-      /** Deliver an announce event to the transport listeners. */
-      announce(appData) {
+      /** Deliver an announce event to the transport listeners. The
+       * validated announcer hash defaults to the app_data's declared
+       * hash; tests pass a different one to simulate an impostor.
+       */
+      announce(appData, announcerHash, identityHash) {
+        let declared = null;
+        try {
+          declared = decodeAnnounceAppData(appData).destinationHash;
+        } catch {
+          declared = new Uint8Array(16);
+        }
         for (const listener of [...listeners]) {
           listener({
-            detail: { destinationHash: new Uint8Array(16), appData },
+            detail: {
+              destinationHash: announcerHash ?? declared,
+              appData,
+              identity: identityHash
+                ? { identityHash }
+                : undefined,
+            },
           });
         }
       },
@@ -397,6 +413,32 @@ describe("discoverRuntime", () => {
     });
     const pending = discoverRuntime({ reticulum: rns, timeoutMs: 200 });
     await assert.rejects(pending, /announce/);
+  });
+
+  it("ignores announces whose declared hash differs from the announcer", async () => {
+    // The app_data's destination hash is self-declared, untrusted data:
+    // an impostor announcing under a victim's name pointing at its own
+    // destination must not resolve (work document #59 finding 4)
+    const rns = fakeReticulum({ cache: [], livePath: false });
+    const impostorHash = new Uint8Array(16).fill(0xcd);
+    const pending = discoverRuntime({ reticulum: rns, timeoutMs: 300 });
+    setTimeout(
+      () => rns.announce(appData, impostorHash),
+      20,
+    );
+    await assert.rejects(pending, /announce/);
+  });
+
+  it("resolves with the announcer's verified identity hash for pinning", async () => {
+    const rns = fakeReticulum({ cache: [], livePath: false });
+    const identityHash = new Uint8Array(16).fill(0x11);
+    const pending = discoverRuntime({ reticulum: rns, timeoutMs: 5_000 });
+    setTimeout(() => rns.announce(appData, destinationHash, identityHash), 20);
+    const found = await pending;
+    assert.equal(found.identityHash, "11".repeat(16));
+    // The declared hash matched the validated announcer: resolving is
+    // correct here.
+    assert.deepEqual(new Uint8Array(found.destinationHash), destinationHash);
   });
 });
 

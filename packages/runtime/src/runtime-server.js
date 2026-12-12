@@ -246,6 +246,15 @@ export class RuntimeServer extends EventTarget {
    * @returns {Promise<void>}
    */
   async sendCarried(bytes, context, capability) {
+    if ((this.grantedFor(context) & capability) !== capability) {
+      // The context's grant does not cover this frame's command family:
+      // suppress the delivery, mirroring the inbound notpermitted path.
+      // A capability revoked mid-link (refreshAuthorizations) bites the
+      // next send instead of leaking carried frames to a revoked peer
+      // (work document #59 finding 2).
+      this.#emit("notpermitted", { context, required: capability });
+      return;
+    }
     if (!this.carriage || this.carriage.fits(bytes, context)) {
       this.send(bytes, context);
       return;
@@ -340,6 +349,10 @@ export class RuntimeServer extends EventTarget {
     // Enforcement is per context from here on; the transport evicts the
     // entry when the context dies (forgetContext).
     this.#contextCapabilities.set(context, mask);
+    // Announce the resolved mask so per-context state holders can react
+    // to a mid-link revocation — telemetry subscriptions evict on it
+    // (work document #59 finding 2) — without polling grantedFor.
+    this.#emit("capabilitychange", { context, mask });
     this.send(
       encodeAuthResponse({
         protocolVersion: this.protocolVersion,
@@ -392,7 +405,12 @@ export class RuntimeServer extends EventTarget {
   canReceive(context, opcode) {
     const required = OUTBOUND_CAPABILITY[/** @type {number} */ (opcode)];
     if (required === undefined) {
-      return true;
+      // No outbound requirement declared for this opcode: deliverable to
+      // any context that holds a grant at all — a fully denied (or never
+      // authorized) context receives nothing, so a future broadcast added
+      // without a map entry cannot leak to denied peers by default (work
+      // document #59 finding 8).
+      return this.grantedFor(context) !== 0;
     }
     const granted = this.grantedFor(context);
     return (granted & required) === required;

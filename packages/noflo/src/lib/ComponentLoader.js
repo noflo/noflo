@@ -223,7 +223,12 @@ export class ComponentLoader {
         reject(new Error(`Component ${name} not available`));
         return;
       }
-      let component = this.components[name];
+      // Own-property lookup only: a component named `constructor` or
+      // `toString` must not resolve to an inherited Object.prototype member
+      // (work document #59 finding 5)
+      let component = Object.hasOwn(this.components, name)
+        ? this.components[name]
+        : undefined;
       if (!component) {
         // Try an alias
         const keys = Object.keys(this.components);

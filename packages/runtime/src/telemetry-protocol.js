@@ -87,8 +87,14 @@ export class TelemetryProtocol {
     this.stubErrorName = options.stubErrorName ?? "StubNotImplementedError";
     /** @type {import("./graph-protocol.js").GraphProtocol|null} */
     this.graphProtocol = options.graphProtocol ?? null;
-    /** @type {Map<string|number, Subscription>} */
-    this.subscriptions = new Map();
+    /** Subscriptions keyed per link context, then per sub id. The sub id
+     * namespace is client-chosen data: a flat map would let one client
+     * replace another's subscription by reusing its id (work document #59
+     * finding 3). The inner maps are created on first subscribe.
+     *
+     * @type {Map<any, Map<string|number, Subscription>>}
+     */
+    this.byContext = new Map();
   }
 
   /**
@@ -102,15 +108,18 @@ export class TelemetryProtocol {
   register(server) {
     this.server = server;
     server.registerHandler(CMD_PUBSUB_SUB, (decoded, context) => {
-      // The per-context subscription budget keeps one link from growing
-      // the store without bound.
-      let perContext = 0;
-      for (const subscription of this.subscriptions.values()) {
-        if (subscription.context === context) {
-          perContext += 1;
-        }
+      let contextSubs = this.byContext.get(context);
+      if (!contextSubs) {
+        contextSubs = new Map();
+        this.byContext.set(context, contextSubs);
       }
-      if (perContext >= this.maxSubscriptionsPerContext) {
+      // The per-context subscription budget keeps one link from growing
+      // the store without bound. A re-subscription of the same sub id
+      // replaces, it does not count against the budget twice.
+      if (
+        !contextSubs.has(String(decoded.subId)) &&
+        contextSubs.size >= this.maxSubscriptionsPerContext
+      ) {
         this.server.dispatchEvent(
           new globalThis.CustomEvent("subscriptionlimit", {
             detail: {
@@ -122,7 +131,15 @@ export class TelemetryProtocol {
         );
         return;
       }
-      this.subscriptions.set(String(decoded.subId), {
+      // The replaced subscription's armed flush timer must be cancelled:
+      // otherwise it fires later and flushes a buffer no longer in the
+      // store (work document #59 finding 3).
+      const prior = contextSubs.get(String(decoded.subId));
+      if (prior?.timer) {
+        clearTimeout(prior.timer);
+        prior.timer = null;
+      }
+      contextSubs.set(String(decoded.subId), {
         subId: decoded.subId,
         targetType: decoded.targetType,
         targetId: decoded.targetId,
@@ -149,6 +166,15 @@ export class TelemetryProtocol {
     this.host.addEventListener("process-error", (/** @type {any} */ event) => {
       this.#recordError(event.detail);
     });
+    // A context that lost (or never had) TELEMETRY_READ holds no
+    // subscriptions: a mid-link grant revocation must bite established
+    // streams, not only new subscribers (work document #59 finding 2).
+    server.addEventListener("capabilitychange", (/** @type {any} */ event) => {
+      const { context, mask } = event.detail ?? {};
+      if ((mask & CAPABILITY.TELEMETRY_READ) !== CAPABILITY.TELEMETRY_READ) {
+        this.dropContext(context);
+      }
+    });
   }
 
   /**
@@ -160,14 +186,17 @@ export class TelemetryProtocol {
    * @returns {void}
    */
   dropContext(context) {
-    for (const [subId, subscription] of this.subscriptions) {
-      if (subscription.context === context) {
-        if (subscription.timer !== null) {
-          clearTimeout(subscription.timer);
-        }
-        this.subscriptions.delete(subId);
+    const contextSubs = this.byContext.get(context);
+    if (!contextSubs) {
+      return;
+    }
+    for (const subscription of contextSubs.values()) {
+      if (subscription.timer) {
+        clearTimeout(subscription.timer);
+        subscription.timer = null;
       }
     }
+    this.byContext.delete(context);
   }
 
   /**
@@ -178,8 +207,10 @@ export class TelemetryProtocol {
    * @returns {void}
    */
   flushAll() {
-    for (const subscription of this.subscriptions.values()) {
-      this.#flush(subscription);
+    for (const contextSubs of this.byContext.values()) {
+      for (const subscription of contextSubs.values()) {
+        this.#flush(subscription);
+      }
     }
   }
 
@@ -355,27 +386,53 @@ export class TelemetryProtocol {
    * @returns {void}
    */
   record(eventType, payload, planeId = null) {
-    if (this.subscriptions.size === 0) {
+    if (this.byContext.size === 0) {
       return;
     }
     const timestampMs = Date.now();
     const sanitized = frugalPayload(payload);
-    for (const subscription of this.subscriptions.values()) {
-      if (subscription.buffer.length >= this.maxBufferedEvents) {
-        // The buffer is a bounded holding area, not a queue: a subscriber
-        // with a long flush interval must not accumulate unbounded memory
-        // on a busy network. The drop is reported at the next flush.
-        subscription.overflow = (subscription.overflow ?? 0) + 1;
-        subscription.overflowAt ??= timestampMs;
-        continue;
+    for (const contextSubs of this.byContext.values()) {
+      for (const subscription of contextSubs.values()) {
+        if (subscription.buffer.length >= this.maxBufferedEvents) {
+          // The buffer is a bounded holding area, not a queue: a subscriber
+          // with a long flush interval must not accumulate unbounded memory
+          // on a busy network. The drop is reported at the next flush.
+          subscription.overflow = (subscription.overflow ?? 0) + 1;
+          subscription.overflowAt ??= timestampMs;
+          continue;
+        }
+        subscription.buffer.push({
+          timestampMs,
+          eventType,
+          payload: sanitized,
+          planeId,
+        });
+        this.#arm(subscription);
       }
-      subscription.buffer.push({
-        timestampMs,
-        eventType,
-        payload: sanitized,
-        planeId,
-      });
-      this.#arm(subscription);
+    }
+  }
+
+  /**
+   * Drop one subscription from its context's map, cancelling its flush
+   * timer.
+   *
+   * @param {Subscription} subscription
+   * @returns {void}
+   */
+  #dropSubscription(subscription) {
+    const contextSubs = this.byContext.get(subscription.context);
+    if (!contextSubs) {
+      return;
+    }
+    if (contextSubs.get(String(subscription.subId)) === subscription) {
+      contextSubs.delete(String(subscription.subId));
+      if (contextSubs.size === 0) {
+        this.byContext.delete(subscription.context);
+      }
+    }
+    if (subscription.timer) {
+      clearTimeout(subscription.timer);
+      subscription.timer = null;
     }
   }
 
@@ -408,6 +465,15 @@ export class TelemetryProtocol {
    * @returns {void}
    */
   #flush(subscription) {
+    // The flush-time capability recheck is the safety net behind the
+    // capabilitychange eviction: a context whose TELEMETRY_READ grant
+    // vanished without a refresh event cannot receive chunks, and its
+    // dead subscription is evicted on sight.
+    const granted = this.server.grantedFor?.(subscription.context) ?? 0;
+    if ((granted & CAPABILITY.TELEMETRY_READ) !== CAPABILITY.TELEMETRY_READ) {
+      this.#dropSubscription(subscription);
+      return;
+    }
     if (subscription.buffer.length === 0 && !(subscription.overflow > 0)) {
       return;
     }

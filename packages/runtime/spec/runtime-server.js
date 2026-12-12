@@ -79,6 +79,36 @@ describe("RuntimeServer auth", () => {
     assert.equal(server.limitationCode, LIMITATION.FULL_ACCESS);
   });
 
+  it("announces capability changes per context", async () => {
+    const transport = capture();
+    // Zero fallback: the revocation test needs the identity to end at
+    // mask 0, not at the store's default.
+    const serverPolicy = staticPolicy({}, 0);
+    serverPolicy.grant("test-identity", ["GRAPH_READ", "TELEMETRY_READ"]);
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: transport.send,
+      capabilities: ["GRAPH_READ", "TELEMETRY_READ"],
+    });
+    /** @type {any[]} */
+    const changes = [];
+    server.addEventListener("capabilitychange", (event) =>
+      changes.push(event.detail),
+    );
+    await server.authorize("link-1", "test-identity");
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].context, "link-1");
+    assert.equal(changes[0].mask, server.capabilityMask);
+    // A mid-link revocation re-resolves and re-announces with mask 0,
+    // which is how per-context state holders evict (work document #59
+    // finding 2).
+    serverPolicy.revoke("test-identity");
+    await server.refreshAuthorizations();
+    assert.equal(changes.length, 2);
+    assert.equal(changes[1].context, "link-1");
+    assert.equal(changes[1].mask, 0);
+  });
+
   it("sends the auth response with the advertised version and mask", async () => {
     const transport = capture();
     const serverPolicy = staticPolicy();
@@ -177,6 +207,55 @@ describe("RuntimeServer permissions (DACAR)", () => {
     server.handleFrame(encodeRunCtrl(RUN_ACTION.START), "other-link");
     assert.equal(handled.length, 1);
     assert.equal(dropped.length, 1);
+  });
+
+  it("denies broadcast delivery to contexts without any grant", async () => {
+    const transport = capture();
+    const serverPolicy = staticPolicy({ aabb: ["GRAPH_READ"] });
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: transport.send,
+      capabilities: ["GRAPH_READ"],
+    });
+    await server.authorize("granted-link", "aabb");
+    // An opcode with an outbound requirement consults it as before.
+    assert.equal(server.canReceive("granted-link", CMD_CRDT_UPDATE), true);
+    assert.equal(server.canReceive("other-link", CMD_CRDT_UPDATE), false);
+    // An opcode without a map entry is deliverable to any context that
+    // holds a grant — and to nothing else (work document #59 finding 8).
+    const unspecOpcode = 0x99;
+    assert.equal(server.canReceive("granted-link", unspecOpcode), true);
+    assert.equal(server.canReceive("other-link", unspecOpcode), false);
+  });
+
+  it("suppresses carried sends for contexts lacking the capability", async () => {
+    const transport = capture();
+    const serverPolicy = staticPolicy({ aabb: ["GRAPH_READ"] });
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: transport.send,
+      capabilities: ["GRAPH_READ", "TELEMETRY_READ"],
+    });
+    await server.authorize("link-1", "aabb");
+    /** @type {any[]} */
+    const dropped = [];
+    server.addEventListener("notpermitted", (event) =>
+      dropped.push(event.detail),
+    );
+    const bytes = new Uint8Array([1, 2, 3]);
+    // The context holds GRAPH_READ only: a carried frame gated on
+    // TELEMETRY_READ is suppressed (work document #59 finding 2).
+    await server.sendCarried(bytes, "link-1", CAPABILITY.TELEMETRY_READ);
+    assert.equal(transport.log.sent.length, 1); // only the 0x02 response
+    assert.equal(dropped.length, 1);
+    assert.equal(dropped[0].required, CAPABILITY.TELEMETRY_READ);
+    // The granted command family is delivered.
+    await server.sendCarried(bytes, "link-1", CAPABILITY.GRAPH_READ);
+    assert.equal(transport.log.sent.length, 2);
+    // A never-authorized context is denied like any other.
+    await server.sendCarried(bytes, "other-link", CAPABILITY.GRAPH_READ);
+    assert.equal(transport.log.sent.length, 2);
+    assert.equal(dropped.length, 2);
   });
 
   it("keeps the global mask when no permissions store is configured", async () => {

@@ -169,11 +169,11 @@ function recallRuntimeFromCache(reticulum, nodeName) {
  * @param {Object} options
  * @param {import("@reticulum/core").Reticulum} options.reticulum - The local Reticulum instance
  * @param {number} [options.timeoutMs] - Reject after this long without a matching announce (default 30s)
- * @param {string} [options.nodeName] - Optionally pin the discovery to one runtime name
+ * @param {string} [options.nodeName] - Optionally pin the discovery to one runtime name. Display label only: any node may announce any name, so this filters, it does not authenticate
  * @param {boolean} [options.solicit] - Do not trust the cached entry: solicit a fresh
  *   announce (a forced path request when the destination is known) and only
  *   resolve on a live announce — used when a cached path turned out stale
- * @returns {Promise<{ destinationHash: Uint8Array, nodeName: string }>} The discovered runtime
+ * @returns {Promise<{ destinationHash: Uint8Array, nodeName: string, identityHash: string|null }>} The discovered runtime, with the announcer's verified identity hash (hex, or null when the announce carried none) for pinning via {@link connectRuntime}
  */
 export async function discoverRuntime(options) {
   const {
@@ -188,8 +188,10 @@ export async function discoverRuntime(options) {
   const transport = reticulum.transport;
   const cached = recallRuntimeFromCache(reticulum, nodeName);
   if (!solicit && cached && transport.hasPath(cached.destinationHash)) {
-    // Known destination with a live path: connect straight away
-    return cached;
+    // Known destination with a live path: connect straight away. The
+    // cache carries no verified identity — pinning needs a live announce
+    // (or an out-of-band hash passed to connectRuntime).
+    return { ...cached, identityHash: null };
   }
   return new Promise((resolve, reject) => {
     /** @type {ReturnType<typeof setTimeout>|undefined} */
@@ -206,10 +208,24 @@ export async function discoverRuntime(options) {
         if (nodeName && decoded.nodeName !== nodeName) {
           return;
         }
+        // The app_data's declared destination hash is self-declared,
+        // untrusted data: bind it to the transport-validated announcer
+        // before resolving (work document #59 finding 4). An impostor can
+        // announce any node name and any declared hash; it cannot fabricate
+        // the validated announcer hash the transport event carries.
+        if (
+          !bytesEqual(
+            decoded.destinationHash,
+            event.detail.destinationHash,
+          )
+        ) {
+          return;
+        }
         cleanup();
         resolve({
           destinationHash: decoded.destinationHash,
           nodeName: decoded.nodeName,
+          identityHash: bytesToHex(event.detail.identity?.identityHash),
         });
       } catch {
         // Not an FBP announce; ignore.
@@ -264,11 +280,18 @@ export async function discoverRuntime(options) {
  * @param {import("@reticulum/core").Reticulum} options.reticulum
  * @param {Uint8Array} options.destinationHash - The runtime's announce destination hash
  * @param {import("@reticulum/core").Identity} options.identity - The client identity used for `link.identify()`
+ * @param {string} [options.expectedIdentityHash] - Pin the runtime's verified identity (hex, from `discoverRuntime`'s `identityHash` or an out-of-band source): after the link establishes, the runtime's identity must match or the link is torn down and the connect rejected. Node names are display labels, not identities — pin wherever the runtime is known
  * @param {number} [options.timeoutMs] - Auth response timeout (default 15s)
  * @returns {Promise<{ link: import("@reticulum/core").Link, auth: { protocolVersion: number, capabilityMask: number }, client: RuntimeClient }>}
  */
 export async function connectRuntime(options) {
-  const { reticulum, destinationHash, identity, timeoutMs = 15_000 } = options;
+  const {
+    reticulum,
+    destinationHash,
+    identity,
+    expectedIdentityHash,
+    timeoutMs = 15_000,
+  } = options;
   const destination = await Destination.recalled(
     ANNOUNCE_ASPECT,
     destinationHash,
@@ -298,6 +321,20 @@ export async function connectRuntime(options) {
     throw new Error(
       `protocol version mismatch: runtime ${auth.protocolVersion}, client ${PROTOCOL_VERSION}`,
     );
+  }
+  if (expectedIdentityHash !== undefined) {
+    // The peer proved its long-term identity during link establishment:
+    // an explicitly pinned expectation must match it, or everything the
+    // client sends next would go to an impostor (work document #59
+    // finding 4).
+    const remote = bytesToHex(link.remoteIdentity?.identityHash);
+    if (remote === null || remote !== expectedIdentityHash.toLowerCase()) {
+      link.removeEventListener("data", frameListener);
+      await link.teardown?.();
+      throw new Error(
+        "runtime identity mismatch: the link's verified identity does not match the pinned one",
+      );
+    }
   }
 
   const client = new RuntimeClient({ link, auth });
@@ -934,4 +971,36 @@ export class RuntimeClient extends EventTarget {
   async close() {
     await this.link.teardown();
   }
+}
+
+/**
+ * Compare two byte arrays for equality.
+ *
+ * @param {Uint8Array|undefined} a
+ * @param {Uint8Array|undefined} b
+ * @returns {boolean}
+ */
+function bytesEqual(a, b) {
+  if (!a || !b || a.length !== b.length) {
+    return false;
+  }
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Encode bytes as lowercase hex, or null when there is nothing to encode.
+ *
+ * @param {Uint8Array|undefined} bytes
+ * @returns {string|null}
+ */
+function bytesToHex(bytes) {
+  if (!bytes) {
+    return null;
+  }
+  return [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
 }

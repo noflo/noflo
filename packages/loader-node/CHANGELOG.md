@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- Component catalog lookups (`NodeModulesRegistry#get`, `#getSource`) consult own properties only, so an unregistered name like `toString` or `constructor` reports unavailable instead of resolving to an inherited `Object.prototype` member (work document #59 finding 5)
 
 ## [2.0.0-alpha.16] - 2026-12-02
 

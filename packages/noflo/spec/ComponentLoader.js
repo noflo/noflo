@@ -193,6 +193,28 @@ describe("ComponentLoader", () => {
         /Component my-project\/Missing not available/,
       );
     });
+
+    it("does not resolve inherited Object.prototype members as components", async () => {
+      // A component named after an Object.prototype member used to resolve
+      // to the inherited function and fail in confusing ways; a bare-name
+      // lookup must consult own properties only (work document #59 finding 5)
+      const loader = new noflo.ComponentLoader();
+      await assert.rejects(
+        loader.load("toString"),
+        /Component toString not available/,
+      );
+      await assert.rejects(
+        loader.load("constructor"),
+        /Component constructor not available/,
+      );
+    });
+
+    it("loads a registered component named after an Object.prototype member", async () => {
+      const loader = new noflo.ComponentLoader();
+      loader.registerComponent("", "toString", splitModule());
+      const instance = await loader.load("toString");
+      assert.ok(instance instanceof noflo.Component);
+    });
   });
 
   describe("normalizing names", () => {

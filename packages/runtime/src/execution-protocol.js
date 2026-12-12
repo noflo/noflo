@@ -74,11 +74,12 @@ export class ExecutionProtocol {
 
   /**
    * Client-driven streams: one driver socket per plane-and-port, keyed as
-   * `${planeId ?? "main"}::${port}`. The value is the `addDriver` promise;
-   * senders await it so a stream opened and immediately used does not
-   * race the socket attach.
+   * `${planeId ?? "main"}::${port}`. The value pairs the `addDriver`
+   * promise — senders await it so a stream opened and immediately used
+   * does not race the socket attach — with the owning link context, so
+   * the driver can be released when that context dies (dropContext).
    *
-   * @type {Map<string, Promise<import("@noflo/noflo").internalSocket.InternalSocket>>}
+   * @type {Map<string, { promise: Promise<import("@noflo/noflo").internalSocket.InternalSocket|null>, context: any }>}
    */
   #drivers = new Map();
 
@@ -215,7 +216,7 @@ export class ExecutionProtocol {
           }
           const driver = this.#drivers.get(
             this.#driverKey(planeId, decoded.port),
-          );
+          )?.promise;
           if (driver) {
             // A client-driven stream is open on this port: the packet
             // flows through the driver socket — the port stays connected,
@@ -307,7 +308,7 @@ export class ExecutionProtocol {
               );
               return null;
             });
-          this.#drivers.set(key, attached);
+          this.#drivers.set(key, { promise: attached, context });
         },
       );
     });
@@ -320,7 +321,7 @@ export class ExecutionProtocol {
         decoded.port,
         (_network, _target, planeId) => {
           const key = this.#driverKey(planeId, decoded.port);
-          const driver = this.#drivers.get(key);
+          const driver = this.#drivers.get(key)?.promise;
           if (!driver) {
             server.send(
               encodeOpRejected({
@@ -429,6 +430,26 @@ export class ExecutionProtocol {
         );
       }
     });
+  }
+
+  /**
+   * Release every client-stream driver owned by a context — the wiring
+   * calls this when a link closes. The socket disconnects so the port
+   * reaches end of transmission and the network can end; without this, a
+   * peer that opened a stream and vanished would wedge the network and
+   * hold the port against other peers (work document #59 finding 6).
+   *
+   * @param {any} context The dead link context.
+   * @returns {void}
+   */
+  dropContext(context) {
+    for (const [key, driver] of this.#drivers) {
+      if (driver.context !== context) {
+        continue;
+      }
+      this.#drivers.delete(key);
+      driver.promise.then((socket) => socket?.disconnect()).catch(() => {});
+    }
   }
 
   /**

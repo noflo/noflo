@@ -319,6 +319,23 @@ describe("catalog", () => {
       assert.equal(invalidations.length, 0);
     });
 
+    it("rejects source writes naming another library", async () => {
+      // Namespace consistency with the stub path: a source write
+      // materializes into this project's components/ directory, so a
+      // foreign prefix would poison that library's catalog namespace
+      // (work document #59 finding 8)
+      const catalog = await catalogUnderTest();
+      await assert.rejects(
+        () =>
+          catalog.writeSource(
+            "mylib/Reverse",
+            "exports.getComponent = () => ({});",
+          ),
+        /library prefix must be the project's own/,
+      );
+      assert.deepEqual(storedSources, []);
+    });
+
     it("refuses to stub over an implementation file on disk", async () => {
       await fs.writeFile(
         path.join(baseDir, "components", "Real.js"),

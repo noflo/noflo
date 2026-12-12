@@ -250,32 +250,36 @@ export default class InPort extends BasePort {
    * @returns {void}
    */
   prepareBuffer() {
+    // The keyed buffer structures are Maps: scope and index are packet-carried
+    // data, and plain-object keying let a scope such as `__proto__` or
+    // `toString` resolve through Object.prototype — no buffer was created and
+    // the push threw (work document #59 finding 5)
     if (this.isAddressable()) {
       if (this.options.scoped) {
         /**
          * Buffers for scoped packets on addressable ports, keyed by scope then slot index
-         * @type {Object<string,Object<number,Array<import("./IP.js").default>>>}
+         * @type {Map<string|number, Map<number|string|null, Array<import("./IP.js").default>>>}
          */
-        this.indexedScopedBuffer = {};
+        this.indexedScopedBuffer = new Map();
       }
       /**
        * Buffers for initial information packets on addressable ports, keyed by slot index
-       * @type {Object<number,Array<import("./IP.js").default>>}
+       * @type {Map<number|string|null, Array<import("./IP.js").default>>}
        */
-      this.indexedIipBuffer = {};
+      this.indexedIipBuffer = new Map();
       /**
        * Buffers for regular packets on addressable ports, keyed by slot index
-       * @type {Object<number,Array<import("./IP.js").default>>}
+       * @type {Map<number|string|null, Array<import("./IP.js").default>>}
        */
-      this.indexedBuffer = {};
+      this.indexedBuffer = new Map();
       return;
     }
     if (this.options.scoped) {
       /**
        * Buffers for scoped packets, keyed by scope
-       * @type {Object<string,Array<import("./IP.js").default>>}
+       * @type {Map<string|number, Array<import("./IP.js").default>>}
        */
-      this.scopedBuffer = {};
+      this.scopedBuffer = new Map();
     }
     /**
      * Buffer for initial information packets
@@ -300,30 +304,31 @@ export default class InPort extends BasePort {
   prepareBufferForIP(ip) {
     if (this.isAddressable()) {
       if (ip.scope != null && this.options.scoped) {
-        if (!(ip.scope in this.indexedScopedBuffer)) {
-          this.indexedScopedBuffer[ip.scope] = [];
+        if (!this.indexedScopedBuffer.has(ip.scope)) {
+          this.indexedScopedBuffer.set(ip.scope, new Map());
         }
-        if (!(ip.index in this.indexedScopedBuffer[ip.scope])) {
-          this.indexedScopedBuffer[ip.scope][ip.index] = [];
+        const scoped = this.indexedScopedBuffer.get(ip.scope);
+        if (!scoped.has(ip.index)) {
+          scoped.set(ip.index, []);
         }
-        return this.indexedScopedBuffer[ip.scope][ip.index];
+        return scoped.get(ip.index);
       }
       if (ip.initial) {
-        if (!(ip.index in this.indexedIipBuffer)) {
-          this.indexedIipBuffer[ip.index] = [];
+        if (!this.indexedIipBuffer.has(ip.index)) {
+          this.indexedIipBuffer.set(ip.index, []);
         }
-        return this.indexedIipBuffer[ip.index];
+        return this.indexedIipBuffer.get(ip.index);
       }
-      if (!(ip.index in this.indexedBuffer)) {
-        this.indexedBuffer[ip.index] = [];
+      if (!this.indexedBuffer.has(ip.index)) {
+        this.indexedBuffer.set(ip.index, []);
       }
-      return this.indexedBuffer[ip.index];
+      return this.indexedBuffer.get(ip.index);
     }
     if (ip.scope != null && this.options.scoped) {
-      if (!(ip.scope in this.scopedBuffer)) {
-        this.scopedBuffer[ip.scope] = [];
+      if (!this.scopedBuffer.has(ip.scope)) {
+        this.scopedBuffer.set(ip.scope, []);
       }
-      return this.scopedBuffer[ip.scope];
+      return this.scopedBuffer.get(ip.scope);
     }
     if (ip.initial) {
       return this.iipBuffer;
@@ -343,30 +348,19 @@ export default class InPort extends BasePort {
   getBuffer(scope, index, initial = false) {
     if (this.isAddressable()) {
       if (scope != null && this.options.scoped) {
-        if (!(scope in this.indexedScopedBuffer)) {
+        const scoped = this.indexedScopedBuffer.get(scope);
+        if (!scoped) {
           return undefined;
         }
-        if (!(index in this.indexedScopedBuffer[scope])) {
-          return undefined;
-        }
-        return this.indexedScopedBuffer[scope][index];
+        return scoped.get(index);
       }
       if (initial) {
-        if (!(index in this.indexedIipBuffer)) {
-          return undefined;
-        }
-        return this.indexedIipBuffer[index];
+        return this.indexedIipBuffer.get(index);
       }
-      if (!(index in this.indexedBuffer)) {
-        return undefined;
-      }
-      return this.indexedBuffer[index];
+      return this.indexedBuffer.get(index);
     }
     if (scope != null && this.options.scoped) {
-      if (!(scope in this.scopedBuffer)) {
-        return undefined;
-      }
-      return this.scopedBuffer[scope];
+      return this.scopedBuffer.get(scope);
     }
     if (initial) {
       return this.iipBuffer;
@@ -568,26 +562,24 @@ export default class InPort extends BasePort {
     let count = 0;
     if (this.isAddressable()) {
       if (this.options.scoped) {
-        Object.keys(this.indexedScopedBuffer ?? {}).forEach((scope) => {
-          Object.keys(this.indexedScopedBuffer[scope] ?? {}).forEach(
-            (index) => {
-              count += (this.indexedScopedBuffer[scope][index] ?? []).length;
-            },
-          );
-        });
+        for (const scoped of this.indexedScopedBuffer?.values() ?? []) {
+          for (const buf of scoped.values()) {
+            count += buf.length;
+          }
+        }
       }
-      Object.keys(this.indexedIipBuffer ?? {}).forEach((index) => {
-        count += (this.indexedIipBuffer[index] ?? []).length;
-      });
-      Object.keys(this.indexedBuffer ?? {}).forEach((index) => {
-        count += (this.indexedBuffer[index] ?? []).length;
-      });
+      for (const buf of this.indexedIipBuffer?.values() ?? []) {
+        count += buf.length;
+      }
+      for (const buf of this.indexedBuffer?.values() ?? []) {
+        count += buf.length;
+      }
       return count;
     }
     if (this.options.scoped) {
-      Object.keys(this.scopedBuffer ?? {}).forEach((scope) => {
-        count += (this.scopedBuffer[scope] ?? []).length;
-      });
+      for (const buf of this.scopedBuffer?.values() ?? []) {
+        count += buf.length;
+      }
     }
     count += (this.iipBuffer ?? []).length;
     count += (this.buffer ?? []).length;
@@ -602,15 +594,15 @@ export default class InPort extends BasePort {
    * is legitimate, but bracket framing around it is the stranded class
    * (work document #40 update #13).
    *
-   * @returns {Array<{scope: string|null, index: number|null, open: number, close: number}>}
+   * @returns {Array<{scope: string|number|null, index: number|string|null, open: number, close: number}>}
    */
   strandedFraming() {
-    /** @type {Array<{scope: string|null, index: number|null, open: number, close: number}>} */
+    /** @type {Array<{scope: string|number|null, index: number|string|null, open: number, close: number}>} */
     const residue = [];
     /**
      * @param {Array<{type: string}>|undefined} buf
-     * @param {string|null} scope
-     * @param {number|null} index
+     * @param {string|number|null} scope
+     * @param {number|string|null} index
      */
     const scan = (buf, scope, index) => {
       let open = 0;
@@ -628,27 +620,21 @@ export default class InPort extends BasePort {
     };
     if (this.isAddressable()) {
       if (this.options.scoped) {
-        Object.keys(this.indexedScopedBuffer ?? {}).forEach((scope) => {
-          Object.keys(this.indexedScopedBuffer[scope] ?? {}).forEach(
-            (index) => {
-              scan(
-                this.indexedScopedBuffer[scope][index],
-                scope,
-                Number(index),
-              );
-            },
-          );
-        });
+        for (const [scope, scoped] of this.indexedScopedBuffer ?? []) {
+          for (const [index, buf] of scoped) {
+            scan(buf, scope, index);
+          }
+        }
       }
-      Object.keys(this.indexedBuffer ?? {}).forEach((index) => {
-        scan(this.indexedBuffer[index], null, Number(index));
-      });
+      for (const [index, buf] of this.indexedBuffer ?? []) {
+        scan(buf, null, index);
+      }
       return residue;
     }
     if (this.options.scoped) {
-      Object.keys(this.scopedBuffer ?? {}).forEach((scope) => {
-        scan(this.scopedBuffer[scope], scope, null);
-      });
+      for (const [scope, buf] of this.scopedBuffer ?? []) {
+        scan(buf, scope, null);
+      }
     }
     scan(this.buffer, null, null);
     return residue;
@@ -666,15 +652,15 @@ export default class InPort extends BasePort {
    * of transmission alone is not, since the drain pump may still rescue
    * deliverable buffers after it.
    *
-   * @returns {Array<{scope: string|null, index: number|null, data: number}>}
+   * @returns {Array<{scope: string|number|null, index: number|string|null, data: number}>}
    */
   strandedData() {
-    /** @type {Array<{scope: string|null, index: number|null, data: number}>} */
+    /** @type {Array<{scope: string|number|null, index: number|string|null, data: number}>} */
     const residue = [];
     /**
      * @param {Array<{type: string}>|undefined} buf
-     * @param {string|null} scope
-     * @param {number|null} index
+     * @param {string|number|null} scope
+     * @param {number|string|null} index
      * @returns {void}
      */
     const scan = (buf, scope, index) => {
@@ -690,27 +676,21 @@ export default class InPort extends BasePort {
     };
     if (this.isAddressable()) {
       if (this.options.scoped) {
-        Object.keys(this.indexedScopedBuffer ?? {}).forEach((scope) => {
-          Object.keys(this.indexedScopedBuffer[scope] ?? {}).forEach(
-            (index) => {
-              scan(
-                this.indexedScopedBuffer[scope][index],
-                scope,
-                Number(index),
-              );
-            },
-          );
-        });
+        for (const [scope, scoped] of this.indexedScopedBuffer ?? []) {
+          for (const [index, buf] of scoped) {
+            scan(buf, scope, index);
+          }
+        }
       }
-      Object.keys(this.indexedBuffer ?? {}).forEach((index) => {
-        scan(this.indexedBuffer[index], null, Number(index));
-      });
+      for (const [index, buf] of this.indexedBuffer ?? []) {
+        scan(buf, null, index);
+      }
       return residue;
     }
     if (this.options.scoped) {
-      Object.keys(this.scopedBuffer ?? {}).forEach((scope) => {
-        scan(this.scopedBuffer[scope], scope, null);
-      });
+      for (const [scope, buf] of this.scopedBuffer ?? []) {
+        scan(buf, scope, null);
+      }
     }
     scan(this.buffer, null, null);
     return residue;

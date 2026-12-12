@@ -107,9 +107,10 @@ describe("Component shutdown diagnostics", () => {
       });
       // Simulate an activation that opened a forwarded bracket context
       // but never sent on the out port
-      c.bracketContext.out.out = {
-        null: [new noflo.IP("openBracket", "dangling")],
-      };
+      c.bracketContext.out.set(
+        "out",
+        new Map([[null, [new noflo.IP("openBracket", "dangling")]]]),
+      );
       await c.shutdown();
     });
     assert.ok(
