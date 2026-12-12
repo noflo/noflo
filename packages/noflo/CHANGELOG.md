@@ -5,6 +5,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Fixed
+- **Scope-, index-, and bracket-context keyed state uses `Map`s** (work document #59 finding 5): the keyed buffer structures on `InPort` (`scopedBuffer`, `indexedBuffer`, `indexedScopedBuffer`, `indexedIipBuffer`) and `Component`'s bracket contexts were plain objects keyed with packet-carried data, so a scope or index such as `__proto__`, `constructor`, or `toString` resolved through `Object.prototype` — no buffer was created, the packet was lost with a `TypeError`, and for embedders without a `process-error` listener the throw took the host down. Scopes are now primitive-keyed (integer scopes no longer collide with their string form)
+- Component catalog lookups (`ComponentLoader.load`, `getSource`; `NodeModulesRegistry.get`, `getSource`) consult own properties only, so an unregistered name like `toString` reports unavailable instead of resolving to an inherited `Object.prototype` member; a registered component named `toString` still loads
 ### Changed
 - `bang` is an inport-only datatype (proposed work document #50): it marks an inport whose IPs cause an activation and are eaten regardless of their contents — a statement about the consuming side, not the payload — so outports now reject the declaration at port construction. The two spec generators that declared `bang` outports declare `boolean` instead (they emit `true` ticks). Inport behavior is unchanged
 

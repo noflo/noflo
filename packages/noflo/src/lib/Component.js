@@ -48,8 +48,8 @@ const debugSend = createDebug("noflo:component:send");
 
 /**
  * @typedef BracketContext
- * @property {Object<string,Object>} in
- * @property {Object<string,Object>} out
+ * @property {Map<string, Map<string|number|null, Array<any>>>} in
+ * @property {Map<string, Map<string|number|null, Array<any>>>} out
  */
 
 // eslint-disable-next-line max-len
@@ -216,12 +216,15 @@ export class Component extends EventBase {
     this.outputQ = [];
 
     /**
-     * Bracket forwarding state, keyed by direction (`in`/`out`), port, and scope
+     * Bracket forwarding state, keyed by direction (`in`/`out`), port, and scope.
+     * Maps, not plain objects: the scope is packet-carried data, and object
+     * keying let a scope such as `__proto__` or `toString` resolve through
+     * Object.prototype (work document #59 finding 5)
      * @type {BracketContext}
      */
     this.bracketContext = {
-      in: {},
-      out: {},
+      in: new Map(),
+      out: new Map(),
     };
 
     // Bracket forwarding rules. By default we forward
@@ -438,16 +441,15 @@ export class Component extends EventBase {
             );
           }
         });
-        Object.keys(this.bracketContext.out).forEach((portName) => {
-          Object.keys(this.bracketContext.out[portName]).forEach((scope) => {
-            const opens = this.bracketContext.out[portName][scope];
+        for (const [portName, scopes] of this.bracketContext.out) {
+          for (const [scope, opens] of scopes) {
             if (opens.length > 0) {
               debugBrackets(
                 `${this.nodeId} bracket context on '${portName}' discarded at shutdown with ${opens.length} unattached open brackets — forwarded brackets attach to actual sends`,
               );
             }
-          });
-        });
+          }
+        }
         // Clear contents of inport buffers
         const inPorts = this.inPorts.ports || this.inPorts;
         Object.keys(inPorts).forEach((portName) => {
@@ -459,8 +461,8 @@ export class Component extends EventBase {
         });
         // Clear bracket context
         this.bracketContext = {
-          in: {},
-          out: {},
+          in: new Map(),
+          out: new Map(),
         };
         if (!this.isStarted()) {
           return Promise.resolve();
@@ -800,28 +802,23 @@ export class Component extends EventBase {
         ready.push({ scope, port, head });
       };
       if (port.isAddressable()) {
-        Object.keys(port.indexedBuffer ?? {}).forEach((index) => {
-          const buf = port.indexedBuffer[index] ?? [];
+        for (const buf of port.indexedBuffer?.values() ?? []) {
           if (buf.length > 0) {
             mark(buf[0]);
           }
-        });
-        Object.keys(port.indexedIipBuffer ?? {}).forEach((index) => {
-          const buf = port.indexedIipBuffer[index] ?? [];
+        }
+        for (const buf of port.indexedIipBuffer?.values() ?? []) {
           if (buf.length > 0) {
             mark(buf[0]);
           }
-        });
-        Object.keys(port.indexedScopedBuffer ?? {}).forEach((scope) => {
-          Object.keys(port.indexedScopedBuffer[scope] ?? {}).forEach(
-            (index) => {
-              const buf = port.indexedScopedBuffer[scope][index] ?? [];
-              if (buf.length > 0) {
-                mark(buf[0]);
-              }
-            },
-          );
-        });
+        }
+        for (const scoped of port.indexedScopedBuffer?.values() ?? []) {
+          for (const buf of scoped.values()) {
+            if (buf.length > 0) {
+              mark(buf[0]);
+            }
+          }
+        }
         return;
       }
       const regular = port.getBuffer(null, null) ?? [];
@@ -831,12 +828,11 @@ export class Component extends EventBase {
       if ((port.iipBuffer ?? []).length > 0) {
         mark(port.iipBuffer[0]);
       }
-      Object.keys(port.scopedBuffer ?? {}).forEach((scope) => {
-        const buf = port.scopedBuffer[scope] ?? [];
+      for (const buf of port.scopedBuffer?.values() ?? []) {
         if (buf.length > 0) {
           mark(buf[0]);
         }
-      });
+      }
     });
     return ready;
   }
@@ -1070,13 +1066,14 @@ export class Component extends EventBase {
       name = port;
     }
     // Ensure we have a bracket context for the current scope
-    if (!this.bracketContext[type][name]) {
-      this.bracketContext[type][name] = {};
+    if (!this.bracketContext[type].has(name)) {
+      this.bracketContext[type].set(name, new Map());
     }
-    if (!this.bracketContext[type][name][scope]) {
-      this.bracketContext[type][name][scope] = [];
+    const scopes = this.bracketContext[type].get(name);
+    if (!scopes.has(scope)) {
+      scopes.set(scope, []);
     }
-    return this.bracketContext[type][name][scope];
+    return scopes.get(scope);
   }
 
   /**
@@ -1502,23 +1499,23 @@ export class Component extends EventBase {
       if ((port.iipBuffer ?? []).length > 0) {
         return true;
       }
-      for (const buf of Object.values(port.scopedBuffer ?? {})) {
+      for (const buf of port.scopedBuffer?.values() ?? []) {
         if ((buf ?? []).length > 0) {
           return true;
         }
       }
-      for (const buf of Object.values(port.indexedBuffer ?? {})) {
+      for (const buf of port.indexedBuffer?.values() ?? []) {
         if ((buf ?? []).length > 0) {
           return true;
         }
       }
-      for (const buf of Object.values(port.indexedIipBuffer ?? {})) {
+      for (const buf of port.indexedIipBuffer?.values() ?? []) {
         if ((buf ?? []).length > 0) {
           return true;
         }
       }
-      for (const scoped of Object.values(port.indexedScopedBuffer ?? {})) {
-        for (const buf of Object.values(scoped ?? {})) {
+      for (const scoped of port.indexedScopedBuffer?.values() ?? []) {
+        for (const buf of scoped.values() ?? []) {
           if ((buf ?? []).length > 0) {
             return true;
           }

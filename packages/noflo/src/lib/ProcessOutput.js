@@ -273,14 +273,13 @@ export default class ProcessOutput {
       // We're doing bracket forwarding. See if there are
       // dangling closeBrackets in buffer since we're the
       // last running process function.
-      Object.keys(this.nodeInstance.bracketContext.in).forEach((port) => {
-        const contexts = this.nodeInstance.bracketContext.in[port];
-        if (!contexts[this.scope]) {
-          return;
+      for (const [port, contexts] of this.nodeInstance.bracketContext.in) {
+        const nodeContext = contexts.get(this.scope);
+        if (!nodeContext) {
+          continue;
         }
-        const nodeContext = contexts[this.scope];
         if (!nodeContext.length) {
-          return;
+          continue;
         }
         const context = nodeContext[nodeContext.length - 1];
         // eslint-disable-next-line max-len
@@ -297,7 +296,7 @@ export default class ProcessOutput {
           }
           this.result.__bracketClosingAfter.push(ctx);
         }
-      });
+      }
     }
 
     debugComponent(

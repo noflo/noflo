@@ -482,7 +482,12 @@ export class NodeModulesRegistry extends EventTarget {
    * @returns {Promise<ComponentImplementation|undefined>}
    */
   async get(name) {
-    const direct = this.components[name];
+    // Own-property lookup only: a component named `constructor` or
+    // `toString` must not resolve to an inherited Object.prototype member
+    // (work document #59 finding 5)
+    const direct = Object.hasOwn(this.components, name)
+      ? this.components[name]
+      : undefined;
     if (direct) {
       return direct;
     }
@@ -527,7 +532,9 @@ export class NodeModulesRegistry extends EventTarget {
    */
   async getSource(name) {
     let componentName = name;
-    let component = this.components[name];
+    let component = Object.hasOwn(this.components, name)
+      ? this.components[name]
+      : undefined;
     if (!component) {
       // Try an alias
       const keys = Object.keys(this.components);
