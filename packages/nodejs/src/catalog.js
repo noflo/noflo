@@ -388,6 +388,17 @@ export async function catalogFromLoader(loader, registry = null) {
         // source write to a stub-only entry implements it in place; the
         // sidecar stays on disk, ignored while the implementation exists
         const { library, bareName } = splitComponentName(componentName);
+        // Namespace consistency with the stub path: a source write
+        // materializes into this project's components/ directory and is
+        // evaluated in the project's module context, so a write naming
+        // another library's prefix would poison that library's catalog
+        // namespace (work document #59 finding 8)
+        const projectPrefix = await projectLibraryName(baseDir);
+        if (library && library !== projectPrefix) {
+          throw new Error(
+            `Cannot write component source for ${componentName}: sources materialize into this project's components/ directory, so the library prefix must be the project's own ('${projectPrefix ?? "none"}') or absent — '${library}' names another library, whose components this host does not own`,
+          );
+        }
         await registry.setSource(library, bareName, source, "javascript");
         await rederive(componentName);
         return;

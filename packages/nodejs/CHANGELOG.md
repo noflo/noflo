@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- Component source writes (`0x25` non-signature payloads) are restricted to the project's own library namespace, consistent with the signature-stub path (work document #59 finding 8): a source write materializes into the project's `components/` directory and is evaluated in the project's module context, so a write naming another library's prefix would poison that library's catalog namespace. Foreign-prefix writes are rejected with a named error
 
 ## [2.0.0-alpha.16] - 2026-12-02
 
