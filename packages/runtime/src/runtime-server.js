@@ -349,6 +349,10 @@ export class RuntimeServer extends EventTarget {
     // Enforcement is per context from here on; the transport evicts the
     // entry when the context dies (forgetContext).
     this.#contextCapabilities.set(context, mask);
+    // Announce the resolved mask so per-context state holders can react
+    // to a mid-link revocation — telemetry subscriptions evict on it
+    // (work document #59 finding 2) — without polling grantedFor.
+    this.#emit("capabilitychange", { context, mask });
     this.send(
       encodeAuthResponse({
         protocolVersion: this.protocolVersion,

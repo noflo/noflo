@@ -79,6 +79,36 @@ describe("RuntimeServer auth", () => {
     assert.equal(server.limitationCode, LIMITATION.FULL_ACCESS);
   });
 
+  it("announces capability changes per context", async () => {
+    const transport = capture();
+    // Zero fallback: the revocation test needs the identity to end at
+    // mask 0, not at the store's default.
+    const serverPolicy = staticPolicy({}, 0);
+    serverPolicy.grant("test-identity", ["GRAPH_READ", "TELEMETRY_READ"]);
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: transport.send,
+      capabilities: ["GRAPH_READ", "TELEMETRY_READ"],
+    });
+    /** @type {any[]} */
+    const changes = [];
+    server.addEventListener("capabilitychange", (event) =>
+      changes.push(event.detail),
+    );
+    await server.authorize("link-1", "test-identity");
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].context, "link-1");
+    assert.equal(changes[0].mask, server.capabilityMask);
+    // A mid-link revocation re-resolves and re-announces with mask 0,
+    // which is how per-context state holders evict (work document #59
+    // finding 2).
+    serverPolicy.revoke("test-identity");
+    await server.refreshAuthorizations();
+    assert.equal(changes.length, 2);
+    assert.equal(changes[1].context, "link-1");
+    assert.equal(changes[1].mask, 0);
+  });
+
   it("sends the auth response with the advertised version and mask", async () => {
     const transport = capture();
     const serverPolicy = staticPolicy();

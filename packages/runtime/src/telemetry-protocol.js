@@ -166,6 +166,15 @@ export class TelemetryProtocol {
     this.host.addEventListener("process-error", (/** @type {any} */ event) => {
       this.#recordError(event.detail);
     });
+    // A context that lost (or never had) TELEMETRY_READ holds no
+    // subscriptions: a mid-link grant revocation must bite established
+    // streams, not only new subscribers (work document #59 finding 2).
+    server.addEventListener("capabilitychange", (/** @type {any} */ event) => {
+      const { context, mask } = event.detail ?? {};
+      if ((mask & CAPABILITY.TELEMETRY_READ) !== CAPABILITY.TELEMETRY_READ) {
+        this.dropContext(context);
+      }
+    });
   }
 
   /**
@@ -404,6 +413,30 @@ export class TelemetryProtocol {
   }
 
   /**
+   * Drop one subscription from its context's map, cancelling its flush
+   * timer.
+   *
+   * @param {Subscription} subscription
+   * @returns {void}
+   */
+  #dropSubscription(subscription) {
+    const contextSubs = this.byContext.get(subscription.context);
+    if (!contextSubs) {
+      return;
+    }
+    if (contextSubs.get(String(subscription.subId)) === subscription) {
+      contextSubs.delete(String(subscription.subId));
+      if (contextSubs.size === 0) {
+        this.byContext.delete(subscription.context);
+      }
+    }
+    if (subscription.timer) {
+      clearTimeout(subscription.timer);
+      subscription.timer = null;
+    }
+  }
+
+  /**
    * @param {Subscription} subscription
    * @returns {void}
    */
@@ -432,6 +465,15 @@ export class TelemetryProtocol {
    * @returns {void}
    */
   #flush(subscription) {
+    // The flush-time capability recheck is the safety net behind the
+    // capabilitychange eviction: a context whose TELEMETRY_READ grant
+    // vanished without a refresh event cannot receive chunks, and its
+    // dead subscription is evicted on sight.
+    const granted = this.server.grantedFor?.(subscription.context) ?? 0;
+    if ((granted & CAPABILITY.TELEMETRY_READ) !== CAPABILITY.TELEMETRY_READ) {
+      this.#dropSubscription(subscription);
+      return;
+    }
     if (subscription.buffer.length === 0 && !(subscription.overflow > 0)) {
       return;
     }

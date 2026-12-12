@@ -182,6 +182,50 @@ describe("telemetry: subscriptions", () => {
     assert.ok(telemetry.byContext.get("link-2").has("sub-3"));
   });
 
+  it("evicts a subscription when its context loses TELEMETRY_READ", async () => {
+    const transport = capture();
+    // Zero fallback: only the explicit grant, so the revocation lands at
+    // mask 0.
+    const serverPolicy = staticPolicy({}, 0);
+    serverPolicy.grant("test-identity", ["TELEMETRY_READ", "GRAPH_READ"]);
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: transport.send,
+      capabilities: ["TELEMETRY_READ", "GRAPH_READ"],
+    });
+    const host = new FakeHost();
+    const telemetry = new TelemetryProtocol({ host, flushFloorMs: 0 });
+    telemetry.register(server);
+    await server.authorize("link-1", "test-identity");
+    subscribe(server, "sub-1", "link-1");
+    // The operator revokes the grant mid-link; refreshAuthorizations
+    // re-resolves and the subscription must go with it (work document
+    // #59 finding 2).
+    serverPolicy.revoke("test-identity");
+    await server.refreshAuthorizations();
+    assert.equal(
+      telemetry.byContext.size,
+      0,
+      "the revoked context's subscription was evicted",
+    );
+    host.emit("ip", { type: "data", data: 1 });
+    telemetry.flushAll();
+    assert.equal(wire(transport).length, 0, "nothing leaks after revocation");
+  });
+
+  it("stops flushing a subscription whose grant vanished without refresh", async () => {
+    const { server, telemetry, transport, host } = await wiredServer();
+    subscribe(server, "sub-1", "link-1");
+    // The flush-time recheck consults grantedFor: a context whose mask
+    // disappeared without a capabilitychange event cannot receive, and
+    // the dead subscription is evicted on sight.
+    server.forgetContext("link-1");
+    telemetry.record(EVENT_TYPE.DATA, 1);
+    telemetry.flushAll();
+    assert.equal(wire(transport).length, 0);
+    assert.equal(telemetry.byContext.size, 0);
+  });
+
   it("caps the subscription buffer and reports the overflow", async () => {
     const transport = capture();
     const serverPolicy = staticPolicy();
