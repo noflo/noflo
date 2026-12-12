@@ -205,6 +205,7 @@ export async function bindReticulum(options) {
   await binding.start();
   binding.addEventListener("linkclosed", (/** @type {any} */ event) => {
     runtime.telemetry.dropContext(event.detail.link);
+    runtime.execution.dropContext(event.detail.link);
   });
   return binding;
 }

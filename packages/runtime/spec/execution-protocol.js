@@ -550,6 +550,60 @@ describe("client-driven streams (0x49 CMD_STREAM_OPEN, 0x4A CMD_STREAM_EOT)", ()
     assert.deepEqual(closeEvent.payload, [null, null, "pass", "input"]);
   });
 
+  it("releases the driver when the owning link dies without EOT", async () => {
+    const { execution, server, telemetry, transport, host } = await wiredServer(
+      async (graph, loader) => {
+        await loader.registerComponent("runtime", "Pass", () =>
+          asComponent((input) => {
+            void input;
+          }),
+        );
+        graph.addNode({ entity_id: "pass", component: "runtime/Pass" });
+        graph.addExport({
+          entity_id: "exp-in",
+          direction: "inport",
+          public: "in",
+          internal: { node: "pass", port: "input" },
+        });
+      },
+    );
+    await host.start();
+
+    server.handleFrame(
+      encodeStreamOpen({ planeId: null, port: "in" }),
+      "link-1",
+    );
+    await waitFor(() => {
+      telemetry.flushAll();
+      return drain(transport).some(
+        (e) => e.eventType === EVENT_TYPE.CONNECTION_OPEN,
+      );
+    }, "the stream to open");
+
+    // The peer vanishes without sending EOT: the link-close wiring
+    // releases the driver, the boundary disconnects, and the port is
+    // free again (work document #59 finding 6).
+    execution.dropContext("link-1");
+    await waitFor(() => {
+      telemetry.flushAll();
+      return drain(transport).some(
+        (e) => e.eventType === EVENT_TYPE.CONNECTION_CLOSE,
+      );
+    }, "the boundary to close with the dead link");
+
+    // The port accepts a new stream afterwards.
+    server.handleFrame(
+      encodeStreamOpen({ planeId: null, port: "in" }),
+      "link-1",
+    );
+    await waitFor(() => {
+      telemetry.flushAll();
+      return drain(transport).filter(
+        (e) => e.eventType === EVENT_TYPE.CONNECTION_OPEN,
+      ).length >= 2;
+    }, "a fresh stream to open on the released port");
+  });
+
   it("rejects a duplicate open and an EOT without an open stream", async () => {
     const { server, telemetry, transport, host } = await wiredServer(
       async (graph, loader) => {
