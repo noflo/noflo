@@ -185,6 +185,8 @@ export async function assembleRuntime(options) {
  * @param {number} [options.announceIntervalMs]
  * @param {number} [options.maxResources] Budget for concurrently served
  *   baseline resources; defaults to 16.
+ * @param {number} [options.maxUploadBytes] Per-link byte budget for
+ *   buffered upload payloads; defaults to 256 KiB.
  * @returns {Promise<ReticulumBinding>}
  */
 export async function bindReticulum(options) {
@@ -197,6 +199,7 @@ export async function bindReticulum(options) {
     aspect: options.aspect,
     announceIntervalMs: options.announceIntervalMs,
     maxResources: options.maxResources,
+    maxUploadBytes: options.maxUploadBytes,
   });
   // Baseline snapshots for stale clients travel over the link
   // REQUEST/RESPONSE API, served by the binding.

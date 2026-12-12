@@ -693,4 +693,34 @@ describe("Reticulum binding: the upload path", () => {
     const decoded = decodeOpRejected(/** @type {Uint8Array} */ (rejection));
     assert.equal(decoded.detail.reason, REASON.PAYLOAD_UNSUPPORTED);
   });
+
+  it("rejects an upload larger than the frame intake cap", async () => {
+    // A buffered upload is decoded wholesale by its consuming frame, so
+    // an item larger than maxFrameSize must never park in the buffer —
+    // the push is suppressed outright (work document #59 finding 7).
+    const server = new RuntimeServer({
+      capabilityPolicy: staticPolicy(),
+      capabilities: ["COMPONENT_WRITE"],
+    });
+    const destination = new FakeDestination();
+    const binding = new ReticulumBinding({
+      server,
+      reticulum: /** @type {any} */ ({}),
+      identity: /** @type {any} */ ({}),
+      nodeName: "solar-runtime",
+      createDestination: async () => destination,
+    });
+    await binding.start();
+    const uploadHandler = destination.requestHandlers.get(UPLOAD_PATH);
+    assert.ok(uploadHandler);
+    const oversized = new Uint8Array(server.maxFrameSize + 1);
+    const reply = await uploadHandler.responseGenerator(
+      UPLOAD_PATH,
+      oversized,
+      null,
+      { identityHash: Uint8Array.from([0xaa, 0xbb]) },
+    );
+    assert.equal(reply, null, "the oversized push is suppressed");
+    assert.equal(binding.uploads.size, 0, "nothing was buffered");
+  });
 });

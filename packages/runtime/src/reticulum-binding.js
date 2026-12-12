@@ -284,6 +284,14 @@ export class ReticulumBinding extends EventTarget {
     if (!(data instanceof Uint8Array) || data.length === 0) {
       return null;
     }
+    // Per-item cap aligned with the server's frame intake: a buffered
+    // upload is decoded wholesale by its consuming frame, so an item
+    // larger than maxFrameSize must never park here — rejecting the push
+    // bounds both the buffer residency and the decode path (work document
+    // #59 finding 7).
+    if (data.length > (this.server.maxFrameSize ?? Infinity)) {
+      return null;
+    }
     const token = toHex(await Identity.truncatedHash(data));
     // Content-addressed: re-uploading the same bytes is idempotent
     const link = this.#linkForIdentity(toHex(remoteIdentity.identityHash));
