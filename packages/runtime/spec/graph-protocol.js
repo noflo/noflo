@@ -250,7 +250,11 @@ describe("graph protocol: inbound operations", () => {
       "the main graph node survives a plane-scoped tombstone",
     );
     const plane = protocol.getPlane("spec-1");
-    assert.equal(plane.model.hasNode("node-1"), false, "the plane node is gone");
+    assert.equal(
+      plane.model.hasNode("node-1"),
+      false,
+      "the plane node is gone",
+    );
     // A plane-scoped graph-level metadata op must not write the main
     // graph's properties.
     server.handleFrame(

@@ -214,7 +214,7 @@ describe("telemetry: subscriptions", () => {
   });
 
   it("stops flushing a subscription whose grant vanished without refresh", async () => {
-    const { server, telemetry, transport, host } = await wiredServer();
+    const { server, telemetry, transport } = await wiredServer();
     subscribe(server, "sub-1", "link-1");
     // The flush-time recheck consults grantedFor: a context whose mask
     // disappeared without a capabilitychange event cannot receive, and
