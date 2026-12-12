@@ -405,7 +405,12 @@ export class RuntimeServer extends EventTarget {
   canReceive(context, opcode) {
     const required = OUTBOUND_CAPABILITY[/** @type {number} */ (opcode)];
     if (required === undefined) {
-      return true;
+      // No outbound requirement declared for this opcode: deliverable to
+      // any context that holds a grant at all — a fully denied (or never
+      // authorized) context receives nothing, so a future broadcast added
+      // without a map entry cannot leak to denied peers by default (work
+      // document #59 finding 8).
+      return this.grantedFor(context) !== 0;
     }
     const granted = this.grantedFor(context);
     return (granted & required) === required;

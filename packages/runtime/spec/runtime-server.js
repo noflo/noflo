@@ -209,6 +209,25 @@ describe("RuntimeServer permissions (DACAR)", () => {
     assert.equal(dropped.length, 1);
   });
 
+  it("denies broadcast delivery to contexts without any grant", async () => {
+    const transport = capture();
+    const serverPolicy = staticPolicy({ aabb: ["GRAPH_READ"] });
+    const server = new RuntimeServer({
+      capabilityPolicy: serverPolicy,
+      send: transport.send,
+      capabilities: ["GRAPH_READ"],
+    });
+    await server.authorize("granted-link", "aabb");
+    // An opcode with an outbound requirement consults it as before.
+    assert.equal(server.canReceive("granted-link", CMD_CRDT_UPDATE), true);
+    assert.equal(server.canReceive("other-link", CMD_CRDT_UPDATE), false);
+    // An opcode without a map entry is deliverable to any context that
+    // holds a grant — and to nothing else (work document #59 finding 8).
+    const unspecOpcode = 0x99;
+    assert.equal(server.canReceive("granted-link", unspecOpcode), true);
+    assert.equal(server.canReceive("other-link", unspecOpcode), false);
+  });
+
   it("suppresses carried sends for contexts lacking the capability", async () => {
     const transport = capture();
     const serverPolicy = staticPolicy({ aabb: ["GRAPH_READ"] });
