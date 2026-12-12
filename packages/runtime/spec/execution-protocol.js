@@ -598,9 +598,11 @@ describe("client-driven streams (0x49 CMD_STREAM_OPEN, 0x4A CMD_STREAM_EOT)", ()
     );
     await waitFor(() => {
       telemetry.flushAll();
-      return drain(transport).filter(
-        (e) => e.eventType === EVENT_TYPE.CONNECTION_OPEN,
-      ).length >= 2;
+      return (
+        drain(transport).filter(
+          (e) => e.eventType === EVENT_TYPE.CONNECTION_OPEN,
+        ).length >= 2
+      );
     }, "a fresh stream to open on the released port");
   });
 

@@ -448,9 +448,7 @@ export class ExecutionProtocol {
         continue;
       }
       this.#drivers.delete(key);
-      driver.promise
-        .then((socket) => socket?.disconnect())
-        .catch(() => {});
+      driver.promise.then((socket) => socket?.disconnect()).catch(() => {});
     }
   }
 

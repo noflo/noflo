@@ -327,7 +327,10 @@ describe("catalog", () => {
       const catalog = await catalogUnderTest();
       await assert.rejects(
         () =>
-          catalog.writeSource("mylib/Reverse", "exports.getComponent = () => ({});"),
+          catalog.writeSource(
+            "mylib/Reverse",
+            "exports.getComponent = () => ({});",
+          ),
         /library prefix must be the project's own/,
       );
       assert.deepEqual(storedSources, []);
