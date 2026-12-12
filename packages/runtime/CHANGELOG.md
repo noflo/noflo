@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Fixed
+- **Plane isolation for `TOMBSTONE` and `UI_METADATA` ops** (work document #59 finding 1): `GraphProtocol.applyOp` bound `graph = target ?? this.graph` but the tombstone and metadata branches hardcoded `this.graph`, so a client `0x14` op addressed to an ephemeral plane deleted nodes/edges/IIPs/exports/groups of — or wrote metadata onto — the live main graph and rebroadcast the corrupted mutation. The target graph is now passed through `#tombstone(graph, entityId)` and `#applyMetadata(graph, entityId, payload)`, and the `INSERT_IIP` guard lookup reads the target graph too
 
 ## [2.0.0-alpha.16] - 2026-12-02
 ### Added

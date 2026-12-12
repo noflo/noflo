@@ -218,6 +218,82 @@ describe("graph protocol: inbound operations", () => {
     assert.equal(transport.log.broadcast.length, 1);
   });
 
+  it("applies plane-scoped tombstones and metadata to the plane model only", async () => {
+    const { server, graph, protocol } = await wiredServer();
+    // A plane-scoped tombstone must not delete a main-graph entity that
+    // happens to share the entity id (work document #59 finding 1).
+    server.handleFrame(
+      encodeCrdtUpdate({
+        planeId: "spec-1",
+        clientId: "client-a",
+        logicalClock: 1,
+        opType: OP_TYPE.INSERT_NODE,
+        entityId: "node-1",
+        payload: { component: "test/Pass" },
+      }),
+      "link-1",
+    );
+    server.handleFrame(
+      encodeCrdtUpdate({
+        planeId: "spec-1",
+        clientId: "client-a",
+        logicalClock: 2,
+        opType: OP_TYPE.TOMBSTONE,
+        entityId: "node-1",
+        payload: null,
+      }),
+      "link-1",
+    );
+    assert.equal(
+      graph.hasNode("node-1"),
+      true,
+      "the main graph node survives a plane-scoped tombstone",
+    );
+    const plane = protocol.getPlane("spec-1");
+    assert.equal(plane.model.hasNode("node-1"), false, "the plane node is gone");
+    // A plane-scoped graph-level metadata op must not write the main
+    // graph's properties.
+    server.handleFrame(
+      encodeCrdtUpdate({
+        planeId: "spec-1",
+        clientId: "client-a",
+        logicalClock: 3,
+        opType: OP_TYPE.UI_METADATA,
+        entityId: null,
+        payload: { owner: "sandbox-peer" },
+      }),
+      "link-1",
+    );
+    assert.equal(graph.graphMetadata().owner, undefined);
+    assert.equal(plane.model.graphMetadata().owner, "sandbox-peer");
+    // A plane-scoped entity metadata op must not touch the main graph's
+    // entity of the same id.
+    server.handleFrame(
+      encodeCrdtUpdate({
+        planeId: "spec-1",
+        clientId: "client-a",
+        logicalClock: 4,
+        opType: OP_TYPE.INSERT_NODE,
+        entityId: "node-1",
+        payload: { component: "test/Pass" },
+      }),
+      "link-1",
+    );
+    server.handleFrame(
+      encodeCrdtUpdate({
+        planeId: "spec-1",
+        clientId: "client-a",
+        logicalClock: 5,
+        opType: OP_TYPE.UI_METADATA,
+        entityId: "node-1",
+        payload: { x: 9 },
+      }),
+      "link-1",
+    );
+    assert.equal(graph.node("node-1").metadata?.x, undefined);
+    assert.equal(plane.model.node("node-1").metadata.x, 9);
+  });
+
   it("treats tombstones as idempotent", async () => {
     const { server, transport } = await wiredServer();
     const frame = encodeCrdtUpdate({
