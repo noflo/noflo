@@ -23,6 +23,10 @@
 - The `@reticulum/core` dependency was bumped to reticulum-js 0.10.0 (RNS 1.6.1 wire parity: network stamps, announce-stamp validation, link MTU discovery); codec behavior is unchanged, no frame-shape impact
 - Announce node names are validated on both codec sides: a bounded non-empty string is required, so a hostile peer's announce carrying a non-string or unbounded `node_name` is rejected at decode instead of flowing into client surfaces
 
+### Added
+
+- Tolerant tail reading for trace files (work document #53 cross-reference, from the C0DATA stream-log contract): `readTraceFile(bytes, { tolerantTail: true })` decodes every frame that parsed completely, discards the untrustworthy torn tail, and reports it (`truncated`, `tailBytes`) — the crash-profile reader for a runtime killed mid-flush, where the strict reader's throw would render the committed prefix unrecoverable. A torn snapshot still throws (nothing to recover), and content corruption inside a length-valid frame throws in both modes. `splitMsgpackFramesTolerant` exposes the same contract at the frame-walking layer.
+
 ## [2.0.0-alpha.13] - 2026-10-19
 
 ## [2.0.0-alpha.12] - 2026-10-19
