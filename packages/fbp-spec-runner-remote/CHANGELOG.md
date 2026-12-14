@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.0.0-alpha.17] - 2026-12-14
 ### Fixed
 - The CLI discovers recfile datasheet (`.rec`) suites: the directory walk still collected `.yaml`/`.yml`/`.json` files from before the datasheet migration, silently skipping `.rec` files in directories while the shared loader (datasheet/JSON-only) would reject the collected YAML at load time. Discovery now matches the in-process runner (`.rec`/`.json`), with help text and the no-files error updated
 ### Added

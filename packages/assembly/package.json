@@ -1,6 +1,6 @@
 {
   "name": "@noflo/assembly",
-  "version": "2.0.0-alpha.16",
+  "version": "2.0.0-alpha.17",
   "description": "Message relay conventions for NoFlo",
   "keywords": [
     "noflo",
@@ -47,12 +47,12 @@
     "test:bun": "bun test ./spec/*.js"
   },
   "peerDependencies": {
-    "@noflo/noflo": "^2.0.0-alpha.16"
+    "@noflo/noflo": "^2.0.0-alpha.17"
   },
   "devDependencies": {
-    "@noflo/fbp": "^2.0.0-alpha.16",
-    "@noflo/loader-node": "^2.0.0-alpha.16",
-    "@noflo/noflo": "^2.0.0-alpha.16",
+    "@noflo/fbp": "^2.0.0-alpha.17",
+    "@noflo/loader-node": "^2.0.0-alpha.17",
+    "@noflo/noflo": "^2.0.0-alpha.17",
     "@types/node": "^24.0.0",
     "ajv": "^8.20.0",
     "typescript": "^5.0.0"

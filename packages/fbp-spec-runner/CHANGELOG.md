@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.0.0-alpha.17] - 2026-12-14
 ### Changed
 - Compiled datasheet cases always use the pairwise step-array form: `inputs` (and `expect`, when the case asserts) are arrays of step objects, one entry per step — single-step cases included. A bare-object `inputs` with an array value is exactly the legacy packet-list deviation, so the compiled model never emits one and array packet payloads are unambiguous for cross-implementation readers; the suite loader stays permissive and still accepts legacy bare-object JSON suites
 ### Added

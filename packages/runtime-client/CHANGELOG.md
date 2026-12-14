@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [2.0.0-alpha.17] - 2026-12-14
 ### Fixed
 - **Runtime discovery binds the announce's declared destination hash to the validated announcer** (work document #59 finding 4): `discoverRuntime` resolved on the first announce whose self-declared `app_data` matched — any node could announce an FBP runtime under any name pointing at any destination, and an impostor winning the first-announce race received the client's identity and everything it sent. The declared hash must now match the transport-validated announcer, and the resolved value carries the announcer's verified `identityHash`
 ### Added

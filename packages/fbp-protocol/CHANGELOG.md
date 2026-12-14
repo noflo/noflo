@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+
+## [2.0.0-alpha.17] - 2026-12-14
 ### Changed
 - The std catalog's `bang` entry documents the inport-only semantics: an inport of this type causes an activation, and the IP is eaten regardless of its contents; outports cannot declare it, and outports emitting a bare signal declare `boolean` instead
 ### Fixed
