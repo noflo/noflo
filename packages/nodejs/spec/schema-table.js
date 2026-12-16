@@ -14,6 +14,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { digestSchema } from "@noflo/fbp-protocol";
+import { serializeFbpManifestRec } from "@noflo/loader-node";
 import { SchemaTable } from "@noflo/runtime";
 import {
   loadSchemaPackage,
@@ -78,6 +79,58 @@ describe("schemaTableFromNodeModules", () => {
     const table = await schemaTableFromNodeModules(baseDir);
     assert.ok(table.has(pointDigest));
     assert.ok(table.size >= 1);
+  });
+
+  it("loads a dependency's schemas table from its recfile manifest", async () => {
+    // A dependency publishing the canonical recfile form (work document #60)
+    const LINE = { $id: "canvas/line", type: "object", required: ["x", "y"] };
+    const lineDigest = await digestSchema(LINE);
+    const recDepDir = path.join(baseDir, "node_modules", "@noflo", "recdep");
+    fs.mkdirSync(path.join(recDepDir, "schemas", "canvas"), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(recDepDir, "package.json"),
+      JSON.stringify({ name: "@noflo/recdep" }),
+    );
+    fs.writeFileSync(
+      path.join(recDepDir, "schemas", "canvas", "line.json"),
+      `${JSON.stringify(LINE, null, 2)}\n`,
+    );
+    fs.writeFileSync(
+      path.join(recDepDir, "fbp-manifest.rec"),
+      serializeFbpManifestRec({
+        format: "noflo-manifest",
+        version: 1,
+        id: "",
+        description: null,
+        icon: null,
+        npm: "@noflo/recdep",
+        jsr: null,
+        source: null,
+        revision: null,
+        loader: false,
+        namespaces: {},
+        schemas: {
+          "canvas/line": {
+            digest: lineDigest,
+            path: "schemas/canvas/line.json",
+          },
+        },
+        anonymousSchemas: {},
+        foreignSchemas: {},
+        components: [],
+      }),
+    );
+    const table = await schemaTableFromNodeModules(baseDir);
+    assert.ok(
+      table.has(lineDigest),
+      "the recfile dependency's schema is in the table",
+    );
+    assert.ok(
+      table.has(pointDigest),
+      "the legacy JSON dependency's schema still loads",
+    );
   });
 
   it("answers all-nil when no readable body ships", async () => {

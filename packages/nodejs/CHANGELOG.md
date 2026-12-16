@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- Schema-table loading reads manifests in the canonical recfile form (`fbp-manifest.rec`, work document #60) with the legacy `noflo.json` form as fallback for trees that have not regenerated; an installed package's unreadable manifest still contributes nothing
 
 ## [2.0.0-alpha.17] - 2026-12-14
 ### Changed
