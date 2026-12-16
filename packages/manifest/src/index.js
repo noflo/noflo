@@ -37,6 +37,7 @@ import { ComponentLoader } from "@noflo/noflo";
 import {
   buildSchemaSet,
   finalizePortSchema,
+  readPublishedManifest,
   verifyRevisionAcceptance,
 } from "./schemas.js";
 
@@ -769,27 +770,6 @@ export async function generateManifest(baseDir, options = {}) {
     foreignSchemas,
     components,
   };
-}
-
-/**
- * Reads a dependency's published manifest from one candidate package
- * directory: the canonical recfile first, the legacy JSON form as the
- * fallback for trees that have not regenerated (work document #60).
- * Recfile parse errors are publish bugs and fail loudly — the bytes are
- * contract.
- * @param {string} pkgDir
- * @returns {Record<string, any>|null}
- */
-function readPublishedManifest(pkgDir) {
-  const recPath = path.join(pkgDir, "fbp-manifest.rec");
-  if (fs.existsSync(recPath)) {
-    return parseFbpManifestRec(fs.readFileSync(recPath, "utf8"));
-  }
-  const jsonPath = path.join(pkgDir, "noflo.json");
-  if (fs.existsSync(jsonPath)) {
-    return JSON.parse(fs.readFileSync(jsonPath, "utf8"));
-  }
-  return null;
 }
 
 /**
