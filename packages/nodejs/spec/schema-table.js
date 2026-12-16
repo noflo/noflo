@@ -3,7 +3,7 @@
 //     NoFlo may be freely distributed under the MIT license
 //     @file spec/schema-table.js
 //     @description The schema-table loader (work document #37 phase 2):
-//       installed packages' noflo.json schemas tables load into the
+//       installed packages' manifest schemas tables load into the
 //       grow-only store, digest-verified; packages without tables
 //       contribute nothing.
 
@@ -14,7 +14,10 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 
 import { digestSchema } from "@noflo/fbp-protocol";
-import { serializeFbpManifestRec } from "@noflo/loader-node";
+import {
+  parseFbpManifestRec,
+  serializeFbpManifestRec,
+} from "@noflo/loader-node";
 import { SchemaTable } from "@noflo/runtime";
 import {
   loadSchemaPackage,
@@ -196,7 +199,8 @@ describe("loadSchemaPackage", () => {
 // package ships the port-behavior catalog and pins it in its manifest's
 // schemas table — a deployment loading installed packages' manifests
 // serves the noflo.* vocabulary to clients through the Two-Step Cache
-// without any project-authored writes.
+// without any project-authored writes. The manifest ships in the
+// canonical recfile form (work document #60).
 describe("the shipped noflo schema artifact", () => {
   it("loads the port-behavior catalog from the @noflo/noflo package manifest", async () => {
     const { createRequire } = await import("node:module");
@@ -208,8 +212,8 @@ describe("the shipped noflo schema artifact", () => {
     const loaded = await loadSchemaPackage(table, pkgDir);
     assert.ok(loaded >= 1, "the package's schema set loaded");
 
-    const manifest = JSON.parse(
-      fs.readFileSync(path.join(pkgDir, "noflo.json"), "utf8"),
+    const manifest = parseFbpManifestRec(
+      fs.readFileSync(path.join(pkgDir, "fbp-manifest.rec"), "utf8"),
     );
     for (const [id, entryDef] of Object.entries(manifest.schemas ?? {})) {
       assert.ok(table.has(entryDef.digest), `${id} is in the table by digest`);

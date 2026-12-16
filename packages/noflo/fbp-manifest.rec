@@ -1,0 +1,9 @@
+%rec: FbpManifest
+Format: noflo-manifest
+Version: 1
+Npm: @noflo/noflo
+Loader: false
+
+Schema: noflo/port-behavior
+Digest: 967f7b196ae24e17586a121244ffd4d2d1e7db13770b0b30682686771ec5295f
+Path: schemas/port-behavior.json
