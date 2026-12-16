@@ -20,6 +20,7 @@ const loader = new noflo.ComponentLoader({ registry });
 * Component source storage via `setSource`/`getSource`, including fbp-spec test files
 * `change`/`invalidate` events for runtime source editing
 * `noflo-cache-preheat` tool for populating the `fbp.json` manifest cache
+* Published-manifest recfile grammar (`parseFbpManifestRec`/`serializeFbpManifestRec`) for the `fbp-manifest.rec` form libraries ship at publish, with legacy `noflo.json` supported on read only
 
 ## License
 
