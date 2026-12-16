@@ -1,0 +1,65 @@
+%rec: FbpManifest
+Format: noflo-manifest
+Version: 1
+Id: testlib
+Npm: @noflo/testlib
+Description: Manifest test fixture
+Icon: cog
+Revision: f16e8a2c1b0d4e5a6b7c8d9e0f1a2b3c4d5e6f7a
+Loader: false
+
+Namespace: legacy
+Npm: noflo-legacy
+
+Namespace: otherlib
+Npm: @noflo/otherlib
+
+Component: testlib/AssemblyThing
+Path: components/AssemblyThing.js
+Type: elementary
+Description: Relay-style
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"Incoming message","required":true,"control":false,"schema":null,"guard":null}
+Out-out: {"datatype":"object","addressable":false,"description":"Outgoing message","required":true,"control":false,"schema":null,"guard":null}
+
+Component: testlib/BrowserThing
+Path: components/BrowserThing.js
+Type: elementary
+Description: Runs everywhere
+Icon: globe
+Spec: spec/BrowserThing.yaml
+Assembly: false
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"string","addressable":false,"description":"","required":true,"control":false,"schema":null,"guard":null}
+Out-out: {"datatype":"string","addressable":false,"description":"","required":false,"control":false,"schema":null,"guard":null}
+
+Component: testlib/NodeThing
+Path: components/NodeThing.js
+Type: elementary
+Description: ""
+Icon: ""
+Assembly: false
+Platforms: node; deno; bun
+In-in: {"datatype":"string","addressable":false,"description":"","required":true,"control":false,"schema":null,"guard":null}
+Out-out: {"datatype":"string","addressable":false,"description":"","required":false,"control":false,"schema":null,"guard":null}
+
+Component: testlib/CustomName
+Path: components/Renamed.js
+Type: elementary
+Description: ""
+Icon: ""
+Assembly: false
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"string","addressable":false,"description":"","required":true,"control":false,"schema":null,"guard":null}
+Out-out: {"datatype":"string","addressable":false,"description":"","required":false,"control":false,"schema":null,"guard":null}
+
+Component: testlib/Pipeline
+Path: graphs/Pipeline.fbp
+Type: subgraph
+Assembly: false
+Platforms: node
+References: testlib/BrowserThing; otherlib/Thing; legacy/LegacyThing
+In-in: {"datatype":"string","addressable":false,"description":"","required":true,"control":false,"schema":null,"guard":null}
+Out-out: {"datatype":"string","addressable":false,"description":"","required":false,"control":false,"schema":null,"guard":null}
