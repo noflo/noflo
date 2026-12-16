@@ -5,6 +5,8 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- The car-factory example ships its committed generated manifest as `fbp-manifest.rec` — the canonical recfile form (work document #60) — and no longer carries a `noflo.json`; the schemas table is byte-identical across the two serializations (digests are computed over the published schema bodies, never the envelope), and the dogfood spec reads the recfile
 
 ## [2.0.0-alpha.17] - 2026-12-14
 

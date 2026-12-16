@@ -1,0 +1,238 @@
+%rec: FbpManifest
+Format: noflo-manifest
+Version: 1
+Id: example
+Npm: example
+Description: How to build a car with NoFlo ;-)
+Revision: 312b2a81d33b95c9e387a5faa5e4ebf6b5877efa
+Loader: false
+
+Schema: car/assembly-body
+Digest: 1cc9807a59cebfb1a24b26a92f8fcb1558dfc0a6b499220ee0cbfafdec16c937
+Path: schemas/car/assembly-body.json
+
+Schema: car/assembly-body-complete
+Digest: 2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b
+Path: schemas/car/assembly-body-complete.json
+
+Schema: car/assembly-chassis
+Digest: 9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b
+Path: schemas/car/assembly-chassis.json
+
+Schema: car/assembly-chassis-complete
+Digest: 70240f4b8c9f474adf611af1a2c17ab3a70c968f45887d6132c3d9064b3ba033
+Path: schemas/car/assembly-chassis-complete.json
+
+Schema: car/assembly-combined
+Digest: a6044a5f1acc38bf891f3396c0cfd7b5cfebb2061d17ac741ec224920cc7838a
+Path: schemas/car/assembly-combined.json
+
+Schema: car/body
+Digest: ba0ddf9cb597340dc33355cd3a318f3216c985e3d9f303371f0ccb151a8427b5
+Path: schemas/car/body.json
+
+Schema: car/body-complete
+Digest: 913d7f43e83ef760dd351c809c23b9584a66133a3ab035f8119eaf53e652d8c6
+Path: schemas/car/body-complete.json
+
+Schema: car/car
+Digest: f6598324fc99b3c973e5fa9eaef5da708e8ed9d5fb6927827a70ab63ea432c3c
+Path: schemas/car/car.json
+
+Schema: car/chassis
+Digest: 829f27afde2eaab16b73f83319ef33b1ad5efcdba66297b1e9f35a10da1a4266
+Path: schemas/car/chassis.json
+
+Schema: car/chassis-complete
+Digest: 0b61f97b85766521fe1f2903849210b73a7312975d6f86f946e8939bafd2d023
+Path: schemas/car/chassis-complete.json
+
+Schema: car/order
+Digest: 077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568
+Path: schemas/car/order.json
+
+AnonymousSchema: 2a1379ebe9f4b632fbdf3732d4b86b26e9fbf2aa92cf2449dde7bf4dc122060f
+Path: schemas/2a1379ebe9f4b632fbdf3732d4b86b26e9fbf2aa92cf2449dde7bf4dc122060f.json
+
+AnonymousSchema: 9ac136edb99a2063b3091602181c8d2022fdccb5b514991319d58544c2e57e95
+Path: schemas/9ac136edb99a2063b3091602181c8d2022fdccb5b514991319d58544c2e57e95.json
+
+AnonymousSchema: dc134b10eae9ed2faa6fc78164d004cf7f64eb1a0b93200edb774622d497062a
+Path: schemas/dc134b10eae9ed2faa6fc78164d004cf7f64eb1a0b93200edb774622d497062a.json
+
+Component: example/BuildBodyBase
+Path: components/BuildBodyBase.js
+Type: elementary
+Description: Builds the base of car body
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body","digest":"1cc9807a59cebfb1a24b26a92f8fcb1558dfc0a6b499220ee0cbfafdec16c937"},"guard":{"type":"object","required":["body","errors","id"]}}
+
+Component: example/BuildFrame
+Path: components/BuildFrame.js
+Type: elementary
+Description: Builds car frame
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+
+Component: example/CombineAssemblies
+Path: components/CombineAssemblies.js
+Type: elementary
+Description: Combines sub-assemblies into a complete car
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-b: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+In-c: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis-complete","digest":"70240f4b8c9f474adf611af1a2c17ab3a70c968f45887d6132c3d9064b3ba033"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-combined","digest":"a6044a5f1acc38bf891f3396c0cfd7b5cfebb2061d17ac741ec224920cc7838a"},"guard":{"type":"object","required":["body","chassis","errors","id"]}}
+
+Component: example/MountBodyParts
+Path: components/MountBodyParts.js
+Type: elementary
+Description: Unified body part mounter
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"Assembly","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+In-partname: {"datatype":"string","addressable":false,"description":"Part name","required":false,"control":true,"schema":{"digest":"dc134b10eae9ed2faa6fc78164d004cf7f64eb1a0b93200edb774622d497062a"},"guard":{"type":"string","enum":["interior","doors"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+
+Component: example/MountEngine
+Path: components/MountEngine.js
+Type: elementary
+Description: Mounts 3rd party engine on chassis
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"Assembly","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+In-engine: {"datatype":"string","addressable":false,"description":"Engine name","required":false,"control":true,"schema":{"digest":"9ac136edb99a2063b3091602181c8d2022fdccb5b514991319d58544c2e57e95"},"guard":{"type":"string"}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+
+Component: example/MountPanels
+Path: components/MountPanels.js
+Type: elementary
+Description: Mounts body panels
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body","digest":"1cc9807a59cebfb1a24b26a92f8fcb1558dfc0a6b499220ee0cbfafdec16c937"},"guard":{"type":"object","required":["body","errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body","digest":"1cc9807a59cebfb1a24b26a92f8fcb1558dfc0a6b499220ee0cbfafdec16c937"},"guard":{"type":"object","required":["body","errors","id"]}}
+
+Component: example/MountSuspension
+Path: components/MountSuspension.js
+Type: elementary
+Description: ""
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+
+Component: example/MountTransmission
+Path: components/MountTransmission.js
+Type: elementary
+Description: Mounts transmission and drive shaft
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+
+Component: example/MountWheels
+Path: components/MountWheels.js
+Type: elementary
+Description: Mounts wheels
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"Assembly","required":false,"control":false,"schema":{"id":"car/assembly-chassis","digest":"9a4c361edb3292afeaf3c4d101f0e9d24e61854a2b04877bf20f78fa0cb6939b"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+In-count: {"datatype":"int","addressable":false,"description":"Number of wheels","required":false,"control":true,"schema":{"digest":"2a1379ebe9f4b632fbdf3732d4b86b26e9fbf2aa92cf2449dde7bf4dc122060f"},"guard":{"type":"integer","min":1}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis-complete","digest":"70240f4b8c9f474adf611af1a2c17ab3a70c968f45887d6132c3d9064b3ba033"},"guard":{"type":"object","required":["chassis","errors","id"]}}
+
+Component: example/Order
+Path: components/Order.js
+Type: elementary
+Description: Place an order of a new car production
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"Incoming message","required":true,"control":false,"schema":null,"guard":null}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+
+Component: example/Release
+Path: components/Release.js
+Type: elementary
+Description: Release a car to the outer world
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-combined","digest":"a6044a5f1acc38bf891f3396c0cfd7b5cfebb2061d17ac741ec224920cc7838a"},"guard":{"type":"object","required":["body","chassis","errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/car","digest":"f6598324fc99b3c973e5fa9eaef5da708e8ed9d5fb6927827a70ab63ea432c3c"},"guard":{"type":"object","required":["body","chassis","errors","id"]}}
+
+Component: example/SplitAssemblies
+Path: components/SplitAssemblies.js
+Type: elementary
+Description: Split production into concurrent lines
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+Out-b: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+Out-c: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+
+Component: example/SupplyBodyParts
+Path: components/SupplyBodyParts.js
+Type: elementary
+Description: Example component with multiple ins and outs
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-in: {"datatype":"object","addressable":false,"description":"Assembly","required":false,"control":false,"schema":{"id":"car/assembly-body","digest":"1cc9807a59cebfb1a24b26a92f8fcb1558dfc0a6b499220ee0cbfafdec16c937"},"guard":{"type":"object","required":["body","errors","id"]}}
+In-interior: {"datatype":"string","addressable":false,"description":"Complete interior","required":false,"control":true,"schema":{"digest":"9ac136edb99a2063b3091602181c8d2022fdccb5b514991319d58544c2e57e95"},"guard":{"type":"string"}}
+In-doortype: {"datatype":"string","addressable":false,"description":"Door type/contents","required":false,"control":true,"schema":{"digest":"9ac136edb99a2063b3091602181c8d2022fdccb5b514991319d58544c2e57e95"},"guard":{"type":"string"}}
+In-doornum: {"datatype":"int","addressable":false,"description":"Number of doors","required":false,"control":true,"schema":{"digest":"2a1379ebe9f4b632fbdf3732d4b86b26e9fbf2aa92cf2449dde7bf4dc122060f"},"guard":{"type":"integer","min":1}}
+Out-main: {"datatype":"object","addressable":false,"description":"Primary output","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+Out-aux: {"datatype":"object","addressable":false,"description":"Secondary output","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+
+Component: example/WireElectrics
+Path: components/WireElectrics.js
+Type: elementary
+Description: Wires body electrics
+Icon: ""
+Assembly: true
+Platforms: browser; node; deno; bun
+In-main: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+In-aux: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+
+Component: example/BuildBody
+Path: graphs/BuildBody.json
+Type: subgraph
+Assembly: false
+Platforms: browser; node; deno; bun
+References: example/BuildBodyBase; example/MountPanels; example/SupplyBodyParts; example/MountBodyParts; example/WireElectrics
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-body-complete","digest":"2627ee3358db1b37b913bd280359c9700225361067f1c94de9b10c86fb66959b"},"guard":{"type":"object","required":["body","errors","id"]}}
+
+Component: example/BuildCar
+Path: graphs/BuildCar.json
+Type: subgraph
+Assembly: false
+Platforms: node
+References: example/Order; example/SplitAssemblies; example/BuildBody; example/BuildChassis; example/CombineAssemblies; example/Release
+In-in: {"datatype":"object","addressable":false,"description":"Incoming message","required":true,"control":false,"schema":null,"guard":null}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/car","digest":"f6598324fc99b3c973e5fa9eaef5da708e8ed9d5fb6927827a70ab63ea432c3c"},"guard":{"type":"object","required":["body","chassis","errors","id"]}}
+
+Component: example/BuildChassis
+Path: graphs/BuildChassis.json
+Type: subgraph
+Assembly: false
+Platforms: browser; node; deno; bun
+References: example/BuildFrame; example/MountEngine; example/MountTransmission; example/MountSuspension; example/MountWheels
+In-in: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/order","digest":"077eecfa5e9726b9e47f1db9bb110da3cebc9f892b997b4cf6e90f4632c6d568"},"guard":{"type":"object","required":["errors","id"]}}
+Out-out: {"datatype":"object","addressable":false,"description":"","required":false,"control":false,"schema":{"id":"car/assembly-chassis-complete","digest":"70240f4b8c9f474adf611af1a2c17ab3a70c968f45887d6132c3d9064b3ba033"},"guard":{"type":"object","required":["chassis","errors","id"]}}
