@@ -1,0 +1,70 @@
+%rec: FbpManifest
+Format: noflo-manifest
+Version: 1
+Id: demo
+Npm: @noflo/demo
+Description: A demo library manifest exercising every field shape
+Icon: cog
+Jsr: @noflo/demo
+Source: https://github.com/noflo/demo
+Revision: f16e8a2c1b0d4e5a6b7c8d9e0f1a2b3c4d5e6f7a
+Loader: false
+
+Namespace: otherlib
+Npm: @noflo/otherlib
+
+Schema: demo/order
+Digest: 4a5e1e4baab89f3a32518a9c42e1f8d5e9a2b3c4d5e6f708192a3b4c5d6e7f80
+Path: schemas/demo/order.json
+Implements: demo/base
+Examples: [{"order":7}]
+
+Schema: demo/thing
+Digest: ab9c59988b48609a892e835dd97d347734658abd1c0432035e3f82d0504afe79
+Path: schemas/demo/thing.json
+
+AnonymousSchema: bf171240490f7ae4d2e7c6d1a13b23c8dfb94921d55c17414dc67b47c10f5d3c
+Path: schemas/bf171240490f7ae4d2e7c6d1a13b23c8dfb94921d55c17414dc67b47c10f5d3c.json
+
+ForeignSchema: orphanlib/marker
+Digest: 3a1b7dfc240cf9444d211aa0d672efd651713418e61b864b36be3f56cdc0b6f4
+
+ForeignSchema: otherlib/widget
+Digest: 309c4381b538bb03099479ca8d21b62128f5c4076ad0f93f1f9a95c2f252744e
+ProvidedBy: @noflo/otherlib
+
+Component: demo/Assembled
+Path: graphs/Assembled.json
+Type: subgraph
+Assembly: false
+Platforms: node
+References: demo/Bare; demo/Rich
+Out-out: string
+
+Component: demo/Bare
+Path: components/Bare.js
+Type: elementary
+Assembly: false
+Platforms: browser; node
+In-in: string
+Out-out: string
+
+Component: demo/Rich
+Path: components/Rich.js
+Type: elementary
+Description: Has every port shape
+Icon: star
+Spec: spec/Rich.yaml
+Assembly: true
+Platforms: node
+In-data: {"datatype":"all","addressable":true,"description":"Data in","required":true,"control":false,"schema":{"id":"demo/order","digest":"4a5e1e4baab89f3a32518a9c42e1f8d5e9a2b3c4d5e6f708192a3b4c5d6e7f80"},"guard":{"type":"object"}}
+In-control: boolean
+Out-out: string
+
+Component: demo/Tricky
+Path: components/Tricky.js
+Type: elementary
+Description: "null"
+Assembly: false
+Platforms: node
+In-in: string

@@ -1,0 +1,13 @@
+%rec: FbpManifest
+Format: noflo-manifest
+Version: 1
+Npm: noflo-bare
+Loader: false
+
+Component: Bare
+Path: components/Bare.js
+Type: elementary
+Assembly: false
+Platforms: node
+In-in: all
+Out-out: bang

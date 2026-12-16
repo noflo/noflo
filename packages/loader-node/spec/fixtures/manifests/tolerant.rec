@@ -1,0 +1,18 @@
+# A manifest with comments, unknown fields and an unknown record type
+%rec: FbpManifest
+
+# library identity
+Npm: noflo-bare
+Widget-Count: 12
+
+# an unknown record from a newer generator
+Widget: main
+Color: blue
+
+Component: Bare
+Path: components/Bare.js
+Type: elementary
+Assembly: false
+Platforms: node
+Mood: grumpy
+In-in: all

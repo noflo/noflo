@@ -1,6 +1,8 @@
 # Changelog
 
 ## [Unreleased]
+### Added
+- The `fbp-manifest.rec` grammar (work document #60): `parseFbpManifestRec` and `serializeFbpManifestRec` read and write the canonical published manifest recfile — the Volvelle Recfile form of the #25 component manifest, with the #58 datasheet value grammar, port fields (`In-<Port>:`/`Out-<Port>:`), and the schemas/namespace tables as records. Canonical serialization is byte-stable on regeneration; golden conformance vectors pin exact `rec → model → rec` round-trips. `noflo.json` stays supported on read only: tooling no longer emits JSON manifests, and consumers keep reading existing bytes from not-yet-regenerated trees
 
 ## [2.0.0-alpha.17] - 2026-12-14
 ### Fixed
