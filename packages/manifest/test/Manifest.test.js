@@ -3,19 +3,26 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { before, describe, it } from "node:test";
-
+import { sigHash } from "@noflo/fbp-protocol";
 import {
   derivePlatforms,
   generateManifest,
   normalizeLibraryName,
+  parseFbpManifestRec,
   readLibraryIdentity,
   readSource,
+  serializeFbpManifestRec,
 } from "../src/index.js";
 
 // A fixture library: two elementary components (one browser-capable, one
 // Node-only), a graph wiring a cross-library reference, a spec file, and
 // an Assembly Line component
 const fixtureDir = path.join("test", "fixtures", "library");
+
+// The revision pinned in the committed golden recfile: the fixture is a
+// versionless test library, so the provenance field is pinned to keep the
+// golden byte-stable across commits (the CLI defaults to the real HEAD)
+const GOLDEN_REVISION = "f16e8a2c1b0d4e5a6b7c8d9e0f1a2b3c4d5e6f7a";
 
 before(() => {
   // The fixture library is committed: no regeneration, so the linted
@@ -236,6 +243,195 @@ describe("generateManifest", () => {
       revision: "abc123",
     });
     assert.equal(withRevision.revision, "abc123");
+  });
+});
+
+describe("manifest recfile serialization", () => {
+  const goldenPath = path.join(fixtureDir, "fbp-manifest.rec");
+
+  it("serializes the generated manifest to the committed golden recfile", async () => {
+    const manifest = await generateManifest(fixtureDir, {
+      revision: GOLDEN_REVISION,
+    });
+    assert.equal(
+      serializeFbpManifestRec(manifest),
+      fs.readFileSync(goldenPath, "utf8"),
+    );
+  });
+
+  it("round-trips the golden recfile to the generated model", async () => {
+    const manifest = await generateManifest(fixtureDir, {
+      revision: GOLDEN_REVISION,
+    });
+    assert.deepStrictEqual(
+      parseFbpManifestRec(fs.readFileSync(goldenPath, "utf8")),
+      JSON.parse(JSON.stringify(manifest)),
+    );
+  });
+
+  it("is byte-stable across regenerations", async () => {
+    const first = serializeFbpManifestRec(
+      await generateManifest(fixtureDir, { revision: GOLDEN_REVISION }),
+    );
+    const second = serializeFbpManifestRec(
+      await generateManifest(fixtureDir, { revision: GOLDEN_REVISION }),
+    );
+    assert.equal(second, first);
+  });
+
+  it("hashes digests and signatures identically across serializations", async () => {
+    const manifest = await generateManifest(fixtureDir, {
+      revision: GOLDEN_REVISION,
+    });
+    const reparsed = parseFbpManifestRec(serializeFbpManifestRec(manifest));
+    for (const [id, entry] of Object.entries(manifest.schemas)) {
+      assert.equal(reparsed.schemas[id].digest, entry.digest);
+    }
+    /**
+     * Maps one manifest port onto the wire-side PortInfo shape.
+     * @param {any} p
+     * @param {boolean} isOut `control` is inports-only on the wire
+     * @returns {Record<string, any>}
+     */
+    const wirePort = (p, isOut) => {
+      const port = {
+        id: p.name,
+        type: p.datatype,
+        addressable: p.addressable,
+        required: p.required,
+      };
+      if (p.description != null) port.description = p.description;
+      if (!isOut) port.control = p.control;
+      if (p.schema != null) port.schema = p.schema;
+      if (p.guard != null) port.guard = p.guard;
+      return port;
+    };
+    /**
+     * Maps a manifest signature onto the wire-side ComponentDetail shape
+     * sig_hash is computed over — the canonical model basis (work document
+     * #60 decision point 5), so the two manifest serializations hash
+     * identically.
+     * @param {any} component
+     * @returns {import("@noflo/fbp-protocol").ComponentDetail}
+     */
+    const wireDetail = (component) => ({
+      type: component.type,
+      in: component.signature.inports.map((p) => wirePort(p, false)),
+      out: component.signature.outports.map((p) => wirePort(p, true)),
+    });
+    for (const [index, component] of manifest.components.entries()) {
+      assert.equal(
+        await sigHash(wireDetail(reparsed.components[index])),
+        await sigHash(wireDetail(component)),
+      );
+    }
+  });
+});
+
+describe("dependency manifests", () => {
+  it("reads a dependency's published manifest from its recfile, with legacy JSON fallback", async () => {
+    const scratchDir = fs.mkdtempSync(
+      path.join(os.tmpdir(), "noflo-depmanifest-"),
+    );
+    try {
+      fs.mkdirSync(path.join(scratchDir, "graphs"), { recursive: true });
+      fs.writeFileSync(
+        path.join(scratchDir, "package.json"),
+        JSON.stringify({ name: "@noflo/depreader", type: "module" }),
+      );
+      // A dependency publishing the canonical recfile
+      const recDepDir = path.join(
+        scratchDir,
+        "node_modules",
+        "@noflo",
+        "depdep",
+      );
+      fs.mkdirSync(recDepDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(recDepDir, "package.json"),
+        JSON.stringify({ name: "@noflo/depdep" }),
+      );
+      fs.writeFileSync(
+        path.join(recDepDir, "fbp-manifest.rec"),
+        '%rec: FbpManifest\nFormat: noflo-manifest\nVersion: 1\nNpm: @noflo/depdep\nLoader: false\n\nComponent: depdep/Thing\nPath: components/Thing.js\nType: elementary\nAssembly: false\nPlatforms: browser; node\nIn-in: string\nOut-out: {"datatype":"all","addressable":true,"description":"Results","required":false,"control":false,"schema":null,"guard":null}\n',
+      );
+      // A dependency still publishing the legacy JSON form
+      const jsonDepDir = path.join(scratchDir, "node_modules", "noflo-jsondep");
+      fs.mkdirSync(jsonDepDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(jsonDepDir, "package.json"),
+        JSON.stringify({ name: "noflo-jsondep" }),
+      );
+      fs.writeFileSync(
+        path.join(jsonDepDir, "noflo.json"),
+        JSON.stringify({
+          components: [
+            {
+              name: "jsondep/Other",
+              path: "components/Other.js",
+              type: "elementary",
+              signature: {
+                inports: [
+                  {
+                    name: "in",
+                    datatype: "boolean",
+                    addressable: false,
+                    description: null,
+                    required: false,
+                    control: false,
+                    schema: null,
+                    guard: null,
+                  },
+                ],
+                outports: [
+                  {
+                    name: "out",
+                    datatype: "string",
+                    addressable: false,
+                    description: null,
+                    required: false,
+                    control: false,
+                    schema: null,
+                    guard: null,
+                  },
+                ],
+              },
+              platforms: ["node"],
+            },
+          ],
+        }),
+      );
+      fs.writeFileSync(
+        path.join(scratchDir, "graphs", "Wiring.fbp"),
+        "INPORT=Thing.in:in\nINPORT=Other.in:other\nOUTPORT=Thing.out:out\nOUTPORT=Other.out:other\nThing(depdep/Thing)\nOther(jsondep/Other)\n",
+      );
+      const manifest = await generateManifest(scratchDir, { revision: "test" });
+      const wiring = manifest.components.find((c) => c.type === "subgraph");
+      assert.ok(wiring, "the wiring graph should be present");
+      // Signatures derived from the published manifests, no code executed
+      assert.deepEqual(
+        wiring.signature.inports.map((p) => ({
+          name: p.name,
+          datatype: p.datatype,
+        })),
+        [
+          { name: "in", datatype: "string" },
+          { name: "other", datatype: "boolean" },
+        ],
+      );
+      assert.deepEqual(
+        wiring.signature.outports.map((p) => p.addressable),
+        [true, false],
+      );
+      // The graph runs wherever all of its wired components run
+      assert.deepEqual(wiring.platforms, ["node"]);
+      assert.deepEqual(manifest.namespaces, {
+        depdep: { npm: "@noflo/depdep" },
+        jsondep: { npm: "noflo-jsondep" },
+      });
+    } finally {
+      fs.rmSync(scratchDir, { recursive: true, force: true });
+    }
   });
 });
 

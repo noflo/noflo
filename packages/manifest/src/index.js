@@ -29,13 +29,25 @@ import { pathToFileURL } from "node:url";
 
 import { parse } from "@noflo/fbp";
 import { GraphModel, importFbpJson } from "@noflo/graph";
-import { createNodeModulesRegistry } from "@noflo/loader-node";
+import {
+  createNodeModulesRegistry,
+  parseFbpManifestRec,
+} from "@noflo/loader-node";
 import { ComponentLoader } from "@noflo/noflo";
 import {
   buildSchemaSet,
   finalizePortSchema,
+  readPublishedManifest,
   verifyRevisionAcceptance,
 } from "./schemas.js";
+
+// The published manifest grammar lives with the loader substrate that
+// reads it; the emitter serializes the generated model through the same
+// canonical module the consumers parse (work document #60)
+export {
+  parseFbpManifestRec,
+  serializeFbpManifestRec,
+} from "@noflo/loader-node";
 
 /**
  * @typedef {Object} ManifestPort
@@ -437,10 +449,24 @@ export async function deriveGraphSignature(
   const outports = [];
   /** @type {boolean} */
   let needsFallback = false;
+  // Exports reference nodes by id; signatures resolve against the
+  // component each node instantiates, so a dependency's published
+  // manifest is consulted by component reference, never by node name
+  /** @type {Map<string, string>} */
+  const componentByNodeId = new Map();
+  for (const node of graph.nodes()) {
+    if (node.component) {
+      componentByNodeId.set(node.entity_id, node.component);
+    }
+  }
   for (const exp of graph.exports()) {
     const internal = `${exp.internal.node}/${exp.internal.port}`;
-    const harvested = harvestedByName.get(exp.internal.node);
-    const entry = harvested ?? manifestSignatureFor(baseDir, exp.internal.node);
+    const componentRef =
+      componentByNodeId.get(exp.internal.node) ?? exp.internal.node;
+    const bare = componentRef.split("/").pop() ?? "";
+    const harvested =
+      harvestedByName.get(bare) ?? harvestedByName.get(componentRef);
+    const entry = harvested ?? manifestSignatureFor(baseDir, componentRef);
     if (!entry) {
       needsFallback = true;
       break;
@@ -524,38 +550,6 @@ export async function deriveGraphSignature(
     description: graphMetadata.description ?? null,
     icon: graphMetadata.icon ?? null,
   };
-}
-
-/**
- * Reads a component's manifest entry from a dependency's published
- * manifest, when the dependency ships one.
- * @param {string} baseDir
- * @param {string} namespacedName
- * @returns {ManifestComponent|null}
- */
-function manifestSignatureFor(baseDir, namespacedName) {
-  const namespace = namespacedName.split("/")[0];
-  if (!namespace) {
-    return null;
-  }
-  for (const candidate of providerPackageNames(namespace)) {
-    const manifestPath = path.join(
-      baseDir,
-      "node_modules",
-      candidate,
-      "noflo.json",
-    );
-    if (!fs.existsSync(manifestPath)) {
-      continue;
-    }
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    return (
-      manifest.components?.find(
-        (/** @type {any} */ c) => c.name === namespacedName,
-      ) ?? null
-    );
-  }
-  return null;
 }
 
 /**
@@ -779,13 +773,52 @@ export async function generateManifest(baseDir, options = {}) {
 }
 
 /**
+ * Reads a component's manifest entry from a dependency's published
+ * manifest, when the dependency ships one.
+ * @param {string} baseDir
+ * @param {string} namespacedName
+ * @returns {ManifestComponent|null}
+ */
+function manifestSignatureFor(baseDir, namespacedName) {
+  const namespace = namespacedName.split("/")[0];
+  if (!namespace) {
+    return null;
+  }
+  for (const candidate of providerPackageNames(namespace)) {
+    const manifest = readPublishedManifest(
+      path.join(baseDir, "node_modules", candidate),
+    );
+    if (!manifest) {
+      continue;
+    }
+    return (
+      manifest.components?.find(
+        (/** @type {any} */ c) => c.name === namespacedName,
+      ) ?? null
+    );
+  }
+  return null;
+}
+
+/**
  * Reads the previously generated manifest, when one exists: the revision
- * the publish gate compares against.
+ * the publish gate compares against. The canonical recfile first, the
+ * legacy JSON form as fallback; a manifest unreadable in either form is
+ * not a publish stopper — the gate runs against what it can read.
  *
  * @param {string} baseDir
  * @returns {import("./index.js").Manifest|null}
  */
 function readPriorManifest(baseDir) {
+  const recPath = path.join(baseDir, "fbp-manifest.rec");
+  if (fs.existsSync(recPath)) {
+    try {
+      return parseFbpManifestRec(fs.readFileSync(recPath, "utf8"));
+    } catch {
+      // A corrupt prior manifest is not a publish stopper: the gate runs
+      // against what it can read
+    }
+  }
   const priorPath = path.join(baseDir, "noflo.json");
   if (!fs.existsSync(priorPath)) {
     return null;

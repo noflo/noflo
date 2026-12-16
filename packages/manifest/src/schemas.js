@@ -29,6 +29,7 @@ import {
   schemaUrn,
   validateGuard,
 } from "@noflo/fbp-protocol";
+import { parseFbpManifestRec } from "@noflo/loader-node";
 
 // Ajv ships CommonJS; the named class export is the cleanly-typed import
 // path under Node's ESM/CJS interop
@@ -400,6 +401,28 @@ function resolveDigestForPinning(schemaSet, baseDir, ref) {
 }
 
 /**
+ * Reads a dependency's published manifest from one candidate package
+ * directory: the canonical recfile first, the legacy JSON form as the
+ * fallback for trees that have not regenerated (work document #60).
+ * Recfile parse errors are publish bugs and fail loudly — the bytes are
+ * contract.
+ *
+ * @param {string} pkgDir
+ * @returns {Record<string, any>|null}
+ */
+export function readPublishedManifest(pkgDir) {
+  const recPath = path.join(pkgDir, "fbp-manifest.rec");
+  if (fs.existsSync(recPath)) {
+    return parseFbpManifestRec(fs.readFileSync(recPath, "utf8"));
+  }
+  const jsonPath = path.join(pkgDir, "noflo.json");
+  if (fs.existsSync(jsonPath)) {
+    return JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+  }
+  return null;
+}
+
+/**
  * Resolve one foreign schema through the dependency closure: the
  * provider's published manifest pins the digest; its shipped body is
  * verified against that pin here, at publish, not discovered at runtime.
@@ -416,12 +439,11 @@ async function resolveForeign(schemaSet, baseDir, id) {
   for (const candidate of [`@noflo/${namespace}`, `noflo-${namespace}`]) {
     const pkgDir = path.join(baseDir, "node_modules", candidate);
     if (!fs.existsSync(pkgDir)) continue;
-    const manifestPath = path.join(pkgDir, "noflo.json");
     let manifestDigest = null;
     /** @type {string|null} */
     let declaredPath = null;
-    if (fs.existsSync(manifestPath)) {
-      const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    const manifest = readPublishedManifest(pkgDir);
+    if (manifest) {
       const entry = manifest.schemas?.[id];
       if (entry) {
         manifestDigest = entry.digest;

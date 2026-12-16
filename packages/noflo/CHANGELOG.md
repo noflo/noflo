@@ -5,6 +5,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Changed
+- The shipped manifest carrying the `noflo/port-behavior` schema artifact (work document #44) migrates to the canonical recfile form `fbp-manifest.rec` (work document #60): same schemas table, same digest over the published body, `noflo.json` no longer shipped
 
 ## [2.0.0-alpha.17] - 2026-12-14
 ### Fixed

@@ -13,7 +13,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { generateManifest } from "../src/index.js";
+import { generateManifest, serializeFbpManifestRec } from "../src/index.js";
 
 /** @type {string} */
 let baseDir;
@@ -334,6 +334,44 @@ export function getComponent() {
     fs.writeFileSync(
       path.join(baseDir, "noflo.json"),
       JSON.stringify({
+        ...manifest,
+        schemas: {
+          ...manifest.schemas,
+          "canvas/point": {
+            digest: "0".repeat(64),
+            path: "schemas/canvas/point.json",
+            examples: [{ x: 1 }, { x: 2 }],
+          },
+        },
+      }),
+    );
+    // The new revision narrows `x` to strings: prior numeric examples fail
+    fs.writeFileSync(
+      path.join(baseDir, "schemas", "canvas", "point.json"),
+      JSON.stringify({
+        $id: "canvas/point",
+        type: "object",
+        required: ["x"],
+        properties: { x: { type: "string" } },
+      }),
+    );
+    await assert.rejects(
+      () => generateManifest(baseDir),
+      /revision acceptance failed for 'canvas\/point'.*breaking changes mint a new id/,
+    );
+  });
+
+  it("rejects a revision that no longer accepts a prior example, from a recfile prior manifest", async () => {
+    fs.writeFileSync(
+      path.join(baseDir, "schemas", "canvas", "point.json"),
+      JSON.stringify({ $id: "canvas/point", type: "object", required: ["x"] }),
+    );
+    const manifest = await generateManifest(baseDir);
+    // The prior manifest ships in the canonical recfile form the emitter
+    // writes (work document #60): the acceptance data must read from it
+    fs.writeFileSync(
+      path.join(baseDir, "fbp-manifest.rec"),
+      serializeFbpManifestRec({
         ...manifest,
         schemas: {
           ...manifest.schemas,

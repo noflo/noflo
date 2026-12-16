@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+### Added
+- The generator emits the published manifest as `fbp-manifest.rec` — the canonical Volvelle Recfile form (work document #60), byte-stable on regeneration — and the `fbp-manifest generate` CLI writes only that form: `noflo.json` is legacy and read-only
+- Graph signature derivation reads a dependency's published manifest recfile (legacy `noflo.json` as fallback), so dependencies resolve from published data
+
+### Changed
+- The CLI command renames from `noflo-manifest` to `fbp-manifest`, matching the ecosystem-scoped artifact naming: the command generates published manifests for the fbp ecosystem, not NoFlo-specific ones. The manifest model's `format: "noflo-manifest"` discriminator is unchanged — it is the #25 content-model vocabulary, not the command name
+
+### Fixed
+- Graph signature derivation consults a dependency's published manifest by the node's component reference instead of the node name, so the manifest-first path no longer silently degrades to the loader fallback for `.fbp` graphs whose node names differ from their component names; the data-first path also no longer instantiates the graph for metadata the graph document itself does not carry
 
 ## [2.0.0-alpha.17] - 2026-12-14
 

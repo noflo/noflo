@@ -50,7 +50,7 @@
     "src",
     "README.md",
     "CHANGELOG.md",
-    "noflo.json",
+    "fbp-manifest.rec",
     "schemas"
   ]
 }

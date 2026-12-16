@@ -1,0 +1,43 @@
+{
+  "format": "noflo-manifest",
+  "version": 1,
+  "id": "",
+  "description": null,
+  "icon": null,
+  "npm": "noflo-bare",
+  "jsr": null,
+  "source": null,
+  "revision": null,
+  "loader": false,
+  "namespaces": {},
+  "schemas": {},
+  "anonymousSchemas": {},
+  "foreignSchemas": {},
+  "components": [
+    {
+      "name": "Bare",
+      "path": "components/Bare.js",
+      "type": "elementary",
+      "description": null,
+      "icon": null,
+      "signature": {
+        "inports": [
+          {
+            "name": "in",
+            "datatype": "all",
+            "addressable": false,
+            "description": null,
+            "required": false,
+            "control": false,
+            "schema": null,
+            "guard": null
+          }
+        ],
+        "outports": []
+      },
+      "spec": null,
+      "assembly": false,
+      "platforms": ["node"]
+    }
+  ]
+}

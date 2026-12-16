@@ -1,0 +1,180 @@
+{
+  "format": "noflo-manifest",
+  "version": 1,
+  "id": "demo",
+  "description": "A demo library manifest exercising every field shape",
+  "icon": "cog",
+  "npm": "@noflo/demo",
+  "jsr": "@noflo/demo",
+  "source": "https://github.com/noflo/demo",
+  "revision": "f16e8a2c1b0d4e5a6b7c8d9e0f1a2b3c4d5e6f7a",
+  "loader": false,
+  "namespaces": {
+    "otherlib": { "npm": "@noflo/otherlib" }
+  },
+  "schemas": {
+    "demo/order": {
+      "digest": "4a5e1e4baab89f3a32518a9c42e1f8d5e9a2b3c4d5e6f708192a3b4c5d6e7f80",
+      "path": "schemas/demo/order.json",
+      "implements": ["demo/base"],
+      "examples": [{ "order": 7 }]
+    },
+    "demo/thing": {
+      "digest": "ab9c59988b48609a892e835dd97d347734658abd1c0432035e3f82d0504afe79",
+      "path": "schemas/demo/thing.json"
+    }
+  },
+  "anonymousSchemas": {
+    "bf171240490f7ae4d2e7c6d1a13b23c8dfb94921d55c17414dc67b47c10f5d3c": {
+      "path": "schemas/bf171240490f7ae4d2e7c6d1a13b23c8dfb94921d55c17414dc67b47c10f5d3c.json"
+    }
+  },
+  "foreignSchemas": {
+    "orphanlib/marker": {
+      "digest": "3a1b7dfc240cf9444d211aa0d672efd651713418e61b864b36be3f56cdc0b6f4",
+      "providedBy": null
+    },
+    "otherlib/widget": {
+      "digest": "309c4381b538bb03099479ca8d21b62128f5c4076ad0f93f1f9a95c2f252744e",
+      "providedBy": "@noflo/otherlib"
+    }
+  },
+  "components": [
+    {
+      "name": "demo/Assembled",
+      "path": "graphs/Assembled.json",
+      "type": "subgraph",
+      "description": null,
+      "icon": null,
+      "signature": {
+        "inports": [],
+        "outports": [
+          {
+            "name": "out",
+            "datatype": "string",
+            "addressable": false,
+            "description": null,
+            "required": false,
+            "control": false,
+            "schema": null,
+            "guard": null
+          }
+        ]
+      },
+      "spec": null,
+      "assembly": false,
+      "references": ["demo/Bare", "demo/Rich"],
+      "platforms": ["node"]
+    },
+    {
+      "name": "demo/Bare",
+      "path": "components/Bare.js",
+      "type": "elementary",
+      "description": null,
+      "icon": null,
+      "signature": {
+        "inports": [
+          {
+            "name": "in",
+            "datatype": "string",
+            "addressable": false,
+            "description": null,
+            "required": false,
+            "control": false,
+            "schema": null,
+            "guard": null
+          }
+        ],
+        "outports": [
+          {
+            "name": "out",
+            "datatype": "string",
+            "addressable": false,
+            "description": null,
+            "required": false,
+            "control": false,
+            "schema": null,
+            "guard": null
+          }
+        ]
+      },
+      "spec": null,
+      "assembly": false,
+      "platforms": ["browser", "node"]
+    },
+    {
+      "name": "demo/Rich",
+      "path": "components/Rich.js",
+      "type": "elementary",
+      "description": "Has every port shape",
+      "icon": "star",
+      "signature": {
+        "inports": [
+          {
+            "name": "data",
+            "datatype": "all",
+            "addressable": true,
+            "description": "Data in",
+            "required": true,
+            "control": false,
+            "schema": {
+              "id": "demo/order",
+              "digest": "4a5e1e4baab89f3a32518a9c42e1f8d5e9a2b3c4d5e6f708192a3b4c5d6e7f80"
+            },
+            "guard": { "type": "object" }
+          },
+          {
+            "name": "control",
+            "datatype": "boolean",
+            "addressable": false,
+            "description": null,
+            "required": false,
+            "control": false,
+            "schema": null,
+            "guard": null
+          }
+        ],
+        "outports": [
+          {
+            "name": "out",
+            "datatype": "string",
+            "addressable": false,
+            "description": null,
+            "required": false,
+            "control": false,
+            "schema": null,
+            "guard": null
+          }
+        ]
+      },
+      "spec": "spec/Rich.yaml",
+      "assembly": true,
+      "platforms": ["node"]
+    },
+    {
+      "name": "demo/Tricky",
+      "path": "components/Tricky.js",
+      "type": "elementary",
+      "description": "null",
+      "icon": null,
+      "signature": {
+        "inports": [
+          {
+            "name": "in",
+            "datatype": "string",
+            "addressable": false,
+            "description": null,
+            "required": false,
+            "control": false,
+            "schema": null,
+            "guard": null
+          }
+        ],
+        "outports": []
+      },
+      "spec": null,
+      "assembly": false,
+      "platforms": ["node"]
+    }
+  ]
+}

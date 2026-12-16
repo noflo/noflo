@@ -3,19 +3,23 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { createNodeModulesRegistry } from "@noflo/loader-node";
+import {
+  createNodeModulesRegistry,
+  parseFbpManifestRec,
+} from "@noflo/loader-node";
 import * as noflo from "@noflo/noflo";
 import Ajv2020 from "ajv/dist/2020.js";
 
 const testDir = path.dirname(fileURLToPath(import.meta.url));
 // The example package is its own discovery root: its components land in
 // the `example/` namespace, its graphs register as graph models, and its
-// committed noflo.json carries the schemas table (the #25/#37 dogfood).
+// committed fbp-manifest.rec carries the schemas table (the #25/#37/#60
+// dogfood).
 const exampleDir = path.join(testDir, "..", "example");
 
 /** The committed manifest. */
-const manifest = JSON.parse(
-  fs.readFileSync(path.join(exampleDir, "noflo.json"), "utf8"),
+const manifest = parseFbpManifestRec(
+  fs.readFileSync(path.join(exampleDir, "fbp-manifest.rec"), "utf8"),
 );
 
 /** Resolve a named schema from the manifest's schemas table. */

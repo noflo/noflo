@@ -2,7 +2,7 @@
 
 Publish-time component manifest generation for NoFlo libraries.
 
-Generates the library-published data artifact from the NoFlo published manifest design: a single `noflo.json` covering every `components/` and `graphs/` entry of a library, readable without executing any library code.
+Generates the library-published data artifact from the NoFlo published manifest design: a single `fbp-manifest.rec` covering every `components/` and `graphs/` entry of a library, readable without executing any library code. The manifest ships in the canonical recfile form (a Volvelle Recfile, the same file format stack as fbp-spec datasheets) — the record grammar is specified in `documents/manifest-format.md`, and `noflo.json` is legacy: supported on read for trees that have not regenerated, but no tooling emits it.
 
 ## What the manifest contains
 
@@ -18,9 +18,9 @@ Elementary signatures are harvested at publish time by calling each module's `ge
 
 Command line, from the library's package root:
 
-    noflo-manifest generate
+    fbp-manifest generate
 
-This writes `noflo.json`. Add it to the package's `files` list and generate it as a publish-workflow step.
+This writes `fbp-manifest.rec`. Add it to the package's `files` list and generate it as a publish-workflow step.
 
 Programmatic:
 

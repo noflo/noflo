@@ -20,6 +20,10 @@
 /* @ts-self-types="./index.d.ts" */
 
 export {
+  parseFbpManifestRec,
+  serializeFbpManifestRec,
+} from "./fbp-manifest-rec.js";
+export {
   loadGraphFile,
   loadGraphJson,
   saveGraphFile,
