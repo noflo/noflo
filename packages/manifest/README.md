@@ -18,7 +18,7 @@ Elementary signatures are harvested at publish time by calling each module's `ge
 
 Command line, from the library's package root:
 
-    noflo-manifest generate
+    fbp-manifest generate
 
 This writes `fbp-manifest.rec`. Add it to the package's `files` list and generate it as a publish-workflow step.
 
