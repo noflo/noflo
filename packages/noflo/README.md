@@ -9,7 +9,7 @@ Developers used to the [Unix philosophy](http://en.wikipedia.org/wiki/Unix_philo
 
 > This is the Unix philosophy: Write programs that do one thing and do it well. Write programs to work together. Write programs to handle text streams, because that is a universal interface.
 
-It also fits Alan Kay's [original idea of object-oriented programming](http://userpage.fu-berlin.de/~ram/pub/pub_jf47ht81Ht/doc_kay_oop_en). Objects are like biological cells or individual computers on a network. They communicate only with messages. Messaging came at the very beginning of the idea.
+It also fits Alan Kay's original idea of object-oriented programming. Objects are like biological cells or individual computers on a network. They communicate only with messages. Messaging came at the very beginning of the idea.
 
 NoFlo components can be written in any language that transpiles down to JavaScript, including ES6. The system is heavily inspired by [J. Paul Morrison's](http://www.jpaulmorrison.com/) book [Flow-Based Programming](http://www.jpaulmorrison.com/fbp/#More).
 
@@ -21,14 +21,13 @@ NoFlo is not a web framework or a UI toolkit. It is a way to coordinate and reor
 
 ## Tools and ecosystem
 
-NoFlo itself is just a library for implementing flow-based programs in JavaScript. There is an ecosystem of tools around NoFlo and the [fbp protocol](https://flowbased.github.io/fbp-protocol/) that make it more powerful. Here are some of them:
+NoFlo itself is a library for implementing flow-based programs in JavaScript. There is an ecosystem of tools around NoFlo and the [FBP Protocol 2.0](https://github.com/noflo/noflo/tree/master/packages/fbp-protocol) that make it more powerful. Here are some of them:
 
-* [NoFlo Development Environment](https://app.noflojs.org): a browser-based visual programming environment for NoFlo and other flow-based systems
-* [noflo-nodejs](https://github.com/noflo/noflo-nodejs): a command-line interface for running NoFlo programs on **Node.js**
-* [noflo-browser-app](https://github.com/noflo/noflo-browser-app): a template for building NoFlo programs for **the web**
+* [fbp-ui](https://noflojs.org/fbp-ui/): a browser-based graph editor for NoFlo and other flow-based systems
+* [@noflo/nodejs](https://github.com/noflo/noflo/tree/master/packages/nodejs): a command-line host for running NoFlo programs on **Node.js** as mesh-reachable runtimes
 * [`@noflo/assembly`](https://github.com/noflo/noflo/tree/master/packages/assembly): an **industrial approach** for designing NoFlo programs
-* [fbp-spec](https://github.com/flowbased/fbp-spec): **data-driven tests** for NoFlo and other FBP environments
-* [flowtrace](https://github.com/flowbased/flowtrace): a tool for **retroactive debugging** of NoFlo programs. It supports visual replay with Flowhub
+* [fbp-spec](https://github.com/noflo/noflo/tree/master/packages/fbp-spec-runner): **data-driven tests** for NoFlo and other FBP environments. The legacy interchange format stays at [`flowbased/fbp-spec`](https://github.com/flowbased/fbp-spec)
+* [Flowtrace](https://github.com/noflo/noflo/tree/master/packages/fbp-protocol): **retroactive debugging** recordings of NoFlo programs, with visual replay
 
 See also the [list of reusable NoFlo modules on NPM](https://www.npmjs.com/browse/keyword/noflo).
 
@@ -60,15 +59,15 @@ NoFlo is available from [GitHub](https://github.com/noflo/noflo) under the MIT l
 
 ## Changes
 
-Please refer to the [CHANGELOG.md](CHANGELOG.md)
+Refer to the [CHANGELOG.md](CHANGELOG.md)
 
 ## Usage
 
-Please refer to <http://noflojs.org/documentation/>.
+Refer to <http://noflojs.org/documentation/>.
 
 ## Development
 
-NoFlo development happens on GitHub. Just fork the [main repository](https://github.com/noflo/noflo), make modifications and send a pull request.
+NoFlo development happens on GitHub. Fork the [main repository](https://github.com/noflo/noflo), make modifications, and send a pull request.
 
 We have an extensive suite of tests available for NoFlo. Run them with:
 
