@@ -3,26 +3,26 @@
  * (c) 2021-2026 Henri Bergius
  * @file scripts/check-browser-sources.js
  * @description Guard for the no-build browser compatibility contract
- *   (work document #18): the packages a browser imports directly —
- *   `@noflo/noflo`, `@noflo/graph`, `@noflo/fbp` (plus the authoring helper
- *   `@noflo/as-component`, which runs wherever noflo runs), the assembly
- *   message conventions (`@noflo/assembly`, `@noflo/assembly-utils`), the
- *   mesh client `@noflo/runtime-client`, and the runtime core
- *   `@noflo/runtime` — must operate as plain ES modules with zero build
- *   step, under strict CSP.
+ *   (work document #18). The packages a browser imports directly must
+ *   operate as plain ES modules with zero build step, under strict CSP.
+ *   These packages are `@noflo/noflo`, `@noflo/graph`, and `@noflo/fbp`,
+ *   plus the authoring helper `@noflo/as-component` (which runs wherever
+ *   noflo runs), the assembly message conventions (`@noflo/assembly` and
+ *   `@noflo/assembly-utils`), the mesh client `@noflo/runtime-client`, and
+ *   the runtime core `@noflo/runtime`.
  *
  *   The check enforces, on every runtime `.js` file under each package's
  *   `src/`:
  *
- *   1. **No `node:` imports** — the browser path is dependency-free standard
- *      ESM; a Node builtin import only loads on the server.
- *   2. **No `eval()` / `new Function`** — CSP friendliness; component source
- *      evaluation stays server-side in `@noflo/loader-node`.
- *   3. **No CommonJS `require()`** — plain ESM only.
- *   4. **No unreviewed Node `process` global access** — `process.*` is only
+ *   1. **No `node:` imports.** The browser path is dependency-free standard
+ *      ESM. A Node builtin import only loads on the server.
+ *   2. **No `eval()` or `new Function`.** This keeps the code CSP friendly.
+ *      Component source evaluation stays server-side in `@noflo/loader-node`.
+ *   3. **No CommonJS `require()`.** Plain ESM only.
+ *   4. **No unreviewed Node `process` global access.** `process.*` is only
  *      allowed in files on the reviewed allowlist, where every use is behind
  *      a runtime guard (`typeof process`). A new file
- *      reaching for `process` fails here and must either drop the Node-ism or
+ *      reaching for `process` fails here. It must either drop the Node-ism or
  *      be consciously reviewed onto the allowlist.
  *
  *   Runtime sources are scanned under each package's `src/` and, where the
@@ -30,15 +30,15 @@
  *   its top-level `components/`.
  *
  *   Server-side-only packages (`@noflo/loader-node`, `@noflo/fbp-spec-runner`,
- *   `@noflo/manifest`, `@noflo/nodejs`, `@noflo/fbp-client`) are out of
- *   scope: they are the pieces that *may* use Node APIs.
+ *   `@noflo/manifest`, `@noflo/nodejs`, and `@noflo/fbp-client`) are out of
+ *   scope. They are the pieces that *may* use Node APIs.
  *
- *   Comments and `*.d.ts` type-only files are ignored. Wired into the root
- *   `test` script next to `check:jsr`, so every `npm test` fails fast on a
- *   regression.
+ *   Comments and `*.d.ts` type-only files are ignored. The check is wired
+ *   into the root `test` script next to `check:jsr`. Every `npm test` then
+ *   fails fast on a regression.
  *
  * Usage:
- *   node scripts/check-browser-sources.js [root]
+ *   node `scripts/check-browser-sources.js` [root]
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -67,7 +67,7 @@ const BROWSER_PACKAGES = [
 
 /**
  * Top-level directories holding runtime sources in a guarded package.
- * Most packages keep everything under `src/`; `@noflo/assembly-utils`
+ * Most packages keep everything under `src/`. `@noflo/assembly-utils`
  * publishes its NoFlo components as its public surface instead.
  *
  * @type {string[]}
@@ -75,9 +75,9 @@ const BROWSER_PACKAGES = [
 const SOURCE_DIRS = ["src", "components"];
 
 /**
- * Files where Node `process` global access is allowed: every use is behind a
+ * Files where Node `process` global access is allowed. Every use is behind a
  * runtime guard (a `typeof process` capability check), reviewed as part
- * of #18's Node-isms audit. Keep this list short — prefer guarding-free code.
+ * of #18's Node-isms audit. Keep this list short. Prefer guarding-free code.
  *
  * @type {string[]}
  */
@@ -89,8 +89,8 @@ const PROCESS_ALLOWLIST = [
 
 /**
  * Node.js `process` global members worth guarding. Domain vocabulary elsewhere
- * in the sources (a graph node is a "process" with `.component`/`.id`/... in
- * the FBP sense) must not trip this, so the check matches only known
+ * in the sources (a graph node is a "process" with `.component`, `.id`, and
+ * more in the FBP sense) must not trip this. The check therefore matches only known
  * Node-global members. Exotic members not on this list are caught by the real
  * browser test job rather than this lint.
  *
@@ -112,10 +112,10 @@ const CHECKS = /** @type {const} */ ([
 ]);
 
 /**
- * Strip comments from JS source with a small scanner, recording for each
+ * Strip comments from JS source with a small scanner. It records for each
  * retained character its index in the original source, so findings can be
  * reported with true file line numbers. Strings are left intact (a `//`
- * inside a URL string literal must not start a comment); template literals
+ * inside a URL string literal must not start a comment). Template literals
  * are treated as opaque.
  *
  * @param {string} src

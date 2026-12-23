@@ -5,29 +5,29 @@
  * @description Guard against the two JSR-score regressions the reticulum-js
  *   monorepo repeatedly hit when adding a new `jsr.json` export:
  *
- *   1. **Missing `@ts-self-types` pointer** — every JS entrypoint that lacks a
+ *   1. **Missing `@ts-self-types` pointer.** Every JS entrypoint that lacks a
  *      `/* @ts-self-types="…" *​/` pointer to its generated `.d.ts` is flagged
  *      by JSR as an `unsupported-javascript-entrypoint` *slow type*. A package
  *      with slow types cannot score above ~70%, so a single forgotten pointer
  *      silently tanks the whole package's JSR score. This is exactly the check
  *      the `jsr publish --dry-run` slow-type warnings report, but it runs
  *      offline (no deno, no network, no jsr download) in milliseconds.
- *   2. **Missing leading module doc** — JSR's "has module docs in all
+ *   2. **Missing leading module doc.** JSR's "has module docs in all
  *      entrypoints" score component requires a `/** … *​/` block as the very
  *      first thing in every entrypoint module. A doc comment placed *after*
  *      the imports does not count.
  *
  *   When the package's generated declarations are present (CI regenerates
- *   them before tests), the referenced `.d.ts` is also verified to exist — a
+ *   them before tests), the referenced `.d.ts` is also verified to exist. A
  *      pointer to a declaration tsc never emits still leaves the slow type in
  *      place.
  *
- *   Wired into the root `test` script (see package.json), so every `npm test`
- *   — local, CI, and the release checks — fails fast on a regression. No-ops
- *   (green) while no package ships a `jsr.json` yet.
+ *   Wired into the root `test` script (see package.json). Every `npm test`
+ *   run (local, CI, and the release checks) then fails fast on a regression.
+ *   The check no-ops (green) while no package ships a `jsr.json` yet.
  *
  * Usage:
- *   node scripts/check-jsr-entrypoints.js [root]
+ *   node `scripts/check-jsr-entrypoints.js` [root]
  */
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -41,8 +41,8 @@ const SELF_TYPES_RE = /@ts-self-types\s*=\s*["']([^"']+)["']/;
 
 /**
  * Resolve a single `exports` entry's value to the JS file it points at, or
- * `null` if it isn't a plain JS entrypoint (conditional exports / `.ts` / etc.,
- * which this check doesn't apply to).
+ * `null` when it is not a plain JS entrypoint. Conditional exports, `.ts`
+ * sources, and the like do not get this check.
  *
  * @param {string} pkgDir
  * @param {unknown} value

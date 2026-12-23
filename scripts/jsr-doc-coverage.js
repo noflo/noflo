@@ -3,26 +3,26 @@
  * (c) 2021-2026 Henri Bergius
  * @file scripts/jsr-doc-coverage.js
  * @description Enumerate a package's JSR public API and report which exported
- *   symbols (and class/interface members) lack a JSDoc *description*.
+ *   symbols (and class and interface members) lack a JSDoc *description*.
  *
  *   JSR's "has docs for most symbols" score counts a symbol documented only
- *   when its doc comment has prose — a tag-only `/** @returns … *​/` or
+ *   when its doc comment has prose. A tag-only `/** @returns … *​/` or
  *   `/** @type … *​/` does NOT count. This tool surfaces exactly those gaps so
  *   they can be fixed, and doubles as a backslide guard.
  *
- *   Methodology: for each `jsr.json` entrypoint, resolve the public symbols
- *   (following barrel re-exports — `export { a } from`, `export * from`,
- *   `export * as N from`, and local `export class/function/const`), then read
+ *   Methodology. For each `jsr.json` entrypoint, resolve the public symbols
+ *   (following barrel re-exports: `export { a } from`, `export * from`,
+ *   `export * as N from`, and local `export class/function/const`). Then read
  *   each symbol's doc via `deno doc --json` (which reads the generated `.d.ts`
  *   pointed at by `@ts-self-types`, the same declarations JSR scores).
  *
- *   Requires deno; silently reports nothing for packages without a jsr.json
- *   (the JSR distribution is dormant until then).
+ *   Requires deno. The tool silently reports nothing for packages without a
+ *   jsr.json (the JSR distribution is dormant until then).
  *
  * Usage:
- *   node scripts/jsr-doc-coverage.js [pkgName]          # report
- *   node scripts/jsr-doc-coverage.js --min 80 [pkgName] # exit 1 if under 80%
- *   node scripts/jsr-doc-coverage.js --members [pkgName]# also list members
+ *   node `scripts/jsr-doc-coverage.js` [pkgName]          # report
+ *   node `scripts/jsr-doc-coverage.js` `--min` 80 [pkgName] # exit 1 if under 80%
+ *   node `scripts/jsr-doc-coverage.js` `--members` [pkgName] # also list members
  */
 
 import { execSync } from "node:child_process";
@@ -32,12 +32,12 @@ import { fileURLToPath } from "node:url";
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
-/** deno-doc --json cache, keyed by absolute source path. Map<name, SymbolDoc>. */
+/** `deno doc --json` cache, keyed by absolute source path. Map from name to SymbolDoc. */
 const docCache = new Map();
 
 /**
  * Run `deno doc --json` on a source file (reading the `.d.ts` it points at) and
- * return a name → doc map for its *exported* declarations.
+ * return a name to doc map for its *exported* declarations.
  *
  * @typedef {{ kind: string, hasDoc: boolean, members: { name: string, kind: string, hasDoc: boolean }[] }} SymbolDoc
  * @param {string} absPath
@@ -119,10 +119,10 @@ export function hasDescription(jsDoc) {
 
 /**
  * Resolve a module specifier against the importing file. Relative specifiers
- * resolve normally; bare `@noflo/<name>` specifiers resolve to the monorepo
+ * resolve normally. Bare `@noflo/<name>` specifiers resolve to the monorepo
  * workspace package's JSR entrypoint, so that docs for re-exported symbols
- * are read from the package that defines them — the same thing JSR's doc
- * scoring does across published packages.
+ * are read from the package that defines them. That is the same thing JSR's
+ * doc scoring does across published packages.
  *
  * @param {string} spec
  * @param {string} fromFile

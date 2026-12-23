@@ -5,9 +5,9 @@
  * SPDX-License-Identifier: MIT
  *
  * Assembly Line: a shared message envelope (`msg.errors` for error
- * accumulation), validation helpers, and a `Component` base class where
- * components either declare a `relay(msg, output)` hook for single-input
- * processing or a `processMessage(input, output)` hook for multi-port ones.
+ * accumulation), validation helpers, and a `Component` base class.
+ * Components either declare a `relay(msg, output)` hook for single-input
+ * processing, or a `processMessage(input, output)` hook for multi-port ones.
  *
  * @module @noflo/assembly
  */
@@ -264,7 +264,7 @@ export class Component extends NoFloComponent {
   /**
    * Validate a message against the given rules (defaulting to the rules
    * given at construction). Violations are appended to the message's
-   * `errors` array; a message that already carries errors fails without
+   * `errors` array. A message that already carries errors fails without
    * re-validation.
    *
    * @param {AssemblyMessage} msg
@@ -288,7 +288,7 @@ export class Component extends NoFloComponent {
 
 /**
  * Create a new message derived from `msg`. Keys in `excludeKeys` are
- * dropped; keys in `cloneKeys` are deep-copied instead of shared by
+ * dropped. Keys in `cloneKeys` are deep-copied instead of shared by
  * reference. The `errors` array is shared unless `error` is cloned.
  *
  * @param {AssemblyMessage} msg

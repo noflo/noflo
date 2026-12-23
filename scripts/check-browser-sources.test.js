@@ -21,7 +21,7 @@ function fixture(pkgDir, src) {
 
 /**
  * Build a fake package dir whose runtime sources live in a top-level
- * `components/` directory — the `@noflo/assembly-utils` layout.
+ * `components/` directory. That is the `@noflo/assembly-utils` layout.
  *
  * @param {string} pkgDir
  * @param {string} src Source content for `components/Bad.js`

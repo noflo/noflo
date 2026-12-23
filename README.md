@@ -3,7 +3,7 @@ NoFlo: Flow-based programming for JavaScript
 
 NoFlo is an implementation of [flow-based programming](http://en.wikipedia.org/wiki/Flow-based_programming) for JavaScript running on both Node.js and the browser. From WikiPedia:
 
-> In computer science, flow-based programming (FBP) is a programming paradigm that defines applications as networks of "black box" processes, which exchange data across predefined connections by message passing, where the connections are specified externally to the processes. These black box processes can be reconnected endlessly to form different applications without having to be changed internally. FBP is thus naturally component-oriented.
+> In computer science, flow-based programming (FBP) is a programming paradigm that defines applications as networks of "black box" processes, which exchange data across predefined connections by message passing, where the connections are specified externally to the processes. These black box processes can be reconnected endlessly to form different applications without having to be changed internally. For that reason, FBP is naturally component-oriented.
 
 Developers used to the [Unix philosophy](http://en.wikipedia.org/wiki/Unix_philosophy) should be immediately familiar with FBP:
 
@@ -21,7 +21,7 @@ NoFlo is not a web framework or a UI toolkit. It is a way to coordinate and reor
 
 ## Tools and ecosystem
 
-NoFlo itself is just a library for implementing flow-based programs in JavaScript. There is an ecosystem of tools around NoFlo and the [fbp protocol](https://flowbased.github.io/fbp-protocol/) that make it more powerful. Here are some of them:
+NoFlo itself is a library for implementing flow-based programs in JavaScript. There is an ecosystem of tools around NoFlo and the [fbp protocol](https://flowbased.github.io/fbp-protocol/) that make it more powerful. Here are some of them:
 
 * [NoFlo Development Environment](https://app.noflojs.org): a browser-based visual programming environment for NoFlo and other flow-based systems
 * [noflo-nodejs](https://github.com/noflo/noflo-nodejs): a command-line interface for running NoFlo programs on **Node.js**
@@ -34,7 +34,7 @@ See also the [list of reusable NoFlo modules on NPM](https://www.npmjs.com/brows
 
 ## Requirements and installing
 
-NoFlo is available for Node.js [via NPM](https://www.npmjs.com/package/@noflo/noflo), so you can install it with:
+NoFlo is available for Node.js [on NPM](https://www.npmjs.com/package/@noflo/noflo), so you can install it with:
 
 ```bash
 $ npm install @noflo/noflo --save
@@ -60,15 +60,15 @@ NoFlo is available from [GitHub](https://github.com/noflo/noflo) under the MIT l
 
 ## Changes
 
-Please refer to the [CHANGELOG.md](CHANGELOG.md)
+Refer to the [CHANGELOG.md](CHANGELOG.md)
 
 ## Usage
 
-Please refer to <http://noflojs.org/documentation/>.
+Refer to <http://noflojs.org/documentation/>.
 
 ## Development
 
-NoFlo development happens on GitHub. Just fork the [main repository](https://github.com/noflo/noflo), make modifications and send a pull request.
+NoFlo development happens on GitHub. Fork the [main repository](https://github.com/noflo/noflo), make modifications, and send a pull request.
 
 We have an extensive suite of tests available for NoFlo. Run them with:
 
@@ -78,7 +78,7 @@ $ npm test
 
 ## Support NoFlo
 
-We have had both corporate support and EU R&D funding over the years. Currently NoFlo UI is being developed as a passion project. To support development, here are some methods:
+We have had both corporate support and EU R&D funding over the years. NoFlo UI is now developed as a passion project. To support development, here are some methods:
 
 * Ethereum: `0xFC872bA86812B2bbe90c38cfD2553F7865d04094`
 * Liberapay: https://liberapay.com/bergie/

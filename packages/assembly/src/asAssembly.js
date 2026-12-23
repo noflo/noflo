@@ -7,9 +7,10 @@
  * @file asAssembly module
  * @description Wrap a regular Process API component as an assembly
  *   participant (work document #36). The wrapper's implementation is a
- *   real adapter subgraph — mapping extractors → inner component → result
- *   collector — built from the mapping configuration, so the graph the
- *   loader runs and the graph `getSource` reports are the same object.
+ *   real adapter subgraph built from the mapping configuration. Field
+ *   extractors feed the inner component, and a result collector merges
+ *   the outputs. The graph the loader runs and the graph `getSource`
+ *   reports are the same object.
  */
 
 /* @ts-self-types="./asAssembly.d.ts" */
@@ -32,11 +33,11 @@ import { Component } from "./index.js";
  * @property {string} [datatype]
  */
 /**
- * Mapping overrides: inner port name → message field name, or `null` for
- * whole-message mapping (the port receives the entire assembly message),
- * or `'*'` for the spread mapping on outports (the inner output's keys
- * merge into the message — work document #35 update #23's out-mapping
- * semantics item).
+ * Mapping overrides. The key is the inner port name, and the value is
+ * the message field name. Use `null` for whole-message mapping: the port
+ * receives the entire assembly message. Use `'*'` for the spread mapping
+ * on outports. The inner output's keys then merge into the message (work
+ * document #35 update #23's out-mapping semantics item).
  *
  * @typedef {Object} AsAssemblyMapping
  * @property {Object<string, string|null>} [in] - Inner inport → msg field
@@ -174,23 +175,23 @@ function resolveOutMapping(outports, mapping = {}) {
 /**
  * Wrap a regular Process API component as an assembly participant.
  *
- * The result is an adapter subgraph: the assembly message fans out to
- * field extractors (one per mapped inner inport), the inner component
- * runs on the extracted values, and the result collector merges every
- * inner outport back into the originating message — `msg.errors`
- * accumulating inner errors, data fields overwriting by name, and an
- * outport mapped to `null` replacing the message with the inner output
- * entirely (the transform-the-message shape, e.g. a component that
- * mutates and forwards the message; the accumulated errors carry into
- * the replacement). One message in, one message out; the adapter graph
- * holds no cross-message state.
+ * The result is an adapter subgraph. The assembly message fans out to
+ * field extractors (one per mapped inner inport). The inner component
+ * runs on the extracted values. The result collector merges every inner
+ * outport back into the originating message. `msg.errors` accumulates
+ * inner errors, data fields overwrite by name, and an outport mapped to
+ * `null` replaces the message with the inner output entirely. That is
+ * the transform-the-message shape, for example a component that mutates
+ * and forwards the message. The accumulated errors carry into the
+ * replacement. One message in, one message out. The adapter graph holds
+ * no cross-message state.
  *
- * The inner component is referenced by its registry name: the caller
- * registers the inner definition (or it comes from a migrated library)
- * and the generated graph resolves it through the same registry the
+ * The inner component is referenced by its registry name. The caller
+ * registers the inner definition, or it comes from a migrated library.
+ * The generated graph resolves it through the same registry the
  * application loaded the wrapper with.
  *
- * Unwrappable shapes (addressable ports) reject loudly — use
+ * Unwrappable shapes (addressable ports) reject loudly. Use
  * `wrapAssembly` for the skip-and-report decoration flow over whole
  * libraries.
  *

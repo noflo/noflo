@@ -3,25 +3,25 @@
  * @file scripts/run-playwright.mjs
  * @description Opt-in launcher for the browser tests (work document #18).
  *
- *   Playwright is deliberately NOT a devDependency: the browser tests are
- *   opt-in (the tooling does not install on every development environment —
- *   Termux/Android in particular), so this launcher fetches the pinned
- *   Playwright version on demand and runs `playwright test` against the
- *   no-build fixture in Firefox.
+ *   Playwright is deliberately NOT a devDependency. The browser tests are
+ *   opt-in, because the tooling does not install on every development
+ *   environment (Termux on Android in particular). This launcher therefore
+ *   fetches the pinned Playwright version on demand and runs `playwright test`
+ *   against the no-build fixture in Firefox.
  *
  *   Modes:
- *   - `npm run test:browser` — local: skip with a notice when Firefox is
+ *   - `npm run test:browser`: local. Skip with a notice when Firefox is
  *     not installed for Playwright (never surprises an environment that
- *     cannot host browsers); otherwise run the tests.
- *   - `npm run test:browser -- --ensure` — CI: install Firefox first (with
+ *     cannot host browsers). Otherwise run the tests.
+ *   - `npm run test:browser -- --ensure`: CI. Install Firefox first (with
  *     system dependencies on CI runners), then always run.
  *
- *   The test always runs in the CI "Test with Firefox" job on every push;
- *   agents and developers run the default mode when their environment can
+ *   The test always runs in the CI "Test with Firefox" job on every push.
+ *   Agents and developers run the default mode when their environment can
  *   host Firefox and the change touches the browser-reachable surface.
  */
 
-import { execSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";

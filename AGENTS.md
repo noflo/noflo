@@ -29,7 +29,7 @@ Any greenfield work (new packages) will be EUPL-1.2. Exception: `@noflo/graph` i
 
 ## Boundaries
 
-In addition to the global boundaries:
+Beyond the global boundaries:
 
 - ✅ **Always**: document major changes in the per-package `CHANGELOG.md` (Unreleased segment)
 - ✅ **Always**: keep the npm `files` list in `package.json` updated whenever a change adds, removes, or relocates paths that ship in the package. A stale list means the tarball silently misses or leaks files. Verify with `npm pack --dry-run` when unsure

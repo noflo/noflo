@@ -4,31 +4,31 @@
  * @file scripts/compile-changelog.js
  * @description Release-time CHANGELOG compiler for the noflo monorepo.
  *
- *   Each package owns a CHANGELOG.md scoped to its own changes — contributors
+ *   Each package owns a CHANGELOG.md scoped to its own changes. Contributors
  *   append to `packages/<pkg>/CHANGELOG.md` under `## [Unreleased]`. At release
- *   this script (a) stamps every package's `## [Unreleased]` → `## [<version>]
+ *   this script (a) stamps every package's `## [Unreleased]` as `## [<version>]
  *   - <date>` and opens a fresh `## [Unreleased]`, and (b) compiles the just-
  *   stamped `[<version>]` sections across all packages into a single
- *   project-wide root `CHANGELOG.md` (category-first, breaking first; each
- *   entry prefixed with its package).
+ *   project-wide root `CHANGELOG.md` (category-first, breaking first. Each
+ *   entry is prefixed with its package).
  *
- *   Packages without an `[Unreleased]` section are left untouched — a release
- *   that doesn't touch a package leaves a version gap in its history (the
- *   lockstep convention) — and contribute nothing to the compiled root.
+ *   Packages without an `[Unreleased]` section are left untouched. A release
+ *   that does not touch a package leaves a version gap in its history (the
+ *   lockstep convention). Such packages contribute nothing to the compiled root.
  *
- *   The root CHANGELOG.md is a generated artifact; it is never hand-edited.
+ *   The root CHANGELOG.md is a generated artifact. It is never hand-edited.
  *
- *   The pure helpers (parseDoc / emitDoc / parseCategories / stampPackage /
- *   buildCompiledSection / compileChangelog) are exported for the release
+ *   The pure helpers (parseDoc, emitDoc, parseCategories, stampPackage,
+ *   buildCompiledSection, compileChangelog) are exported for the release
  *   script and the smoketest to reuse.
  *
  * Usage:
- *   node scripts/compile-changelog.js <version> [--date YYYY-MM-DD] [--dry-run] [--root <dir>]
+ *   node `scripts/compile-changelog.js` <version> [`--date` YYYY-MM-DD] [`--dry-run`] [`--root` <dir>]
  *
- *   <version>   semver, e.g. 1.6.0
- *   --date      override release date (default: today, ISO)
- *   --dry-run   compute and print without writing anything
- *   --root      monorepo root (default: parent of this script's directory)
+ *   <version>   semver, for example 1.6.0
+ *   `--date`    override release date (default: today, ISO)
+ *   `--dry-run` compute and print without writing anything
+ *   `--root`    monorepo root (default: parent of this script's directory)
  */
 import {
   existsSync,
@@ -40,12 +40,12 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Preferred package order in the compiled output (dependency/layering order). */
+/** Preferred package order in the compiled output (dependency and layering order). */
 const PACKAGE_ORDER = ["noflo"];
 
 /**
- * Compiled category order — breaking changes first for visibility, then Keep a
- * Changelog's conventional order. Unknown categories append in encounter order.
+ * Compiled category order. Breaking changes come first for visibility, then
+ * Keep a Changelog's conventional order. Unknown categories append in encounter order.
  */
 const CATEGORY_ORDER = [
   "Removed (breaking)",
@@ -63,8 +63,8 @@ const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 // --- pure parsing helpers ------------------------------------------------
 
 /**
- * Split a Keep-a-Changelog document into a title block and `## ` version
- * sections. Leading/trailing blank lines are trimmed from the title and each
+ * Split a Keep a Changelog document into a title block and `## ` version
+ * sections. Leading and trailing blank lines are trimmed from the title and each
  * section body.
  *
  * @param {string} text - Raw CHANGELOG contents.
@@ -112,8 +112,8 @@ export function emitDoc(doc) {
 
 /**
  * Parse the body of a version section into ordered categories, each with its
- * top-level entry blocks. An entry block is the `- `/`* ` line plus its
- * indented sub-lines (sub-bullets and continuations); blank lines are dropped.
+ * top-level entry blocks. An entry block is the `- ` or `* ` line plus its
+ * indented sub-lines (sub-bullets and continuations). Blank lines are dropped.
  *
  * @param {string[]} bodyLines
  * @returns {{ name: string, entries: string[][] }[]}

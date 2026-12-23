@@ -7,7 +7,7 @@
  * `deno publish` resolves a package's `jsr:` dependencies against the JSR
  * registry at *publish* time (unlike npm, where a version range resolves at
  * install time). A workspace dependency that has not been published yet is
- * an unresolvable reference and fails the publish — e.g. publishing a
+ * an unresolvable reference and fails the publish. For example, publishing a
  * dependent before its dependency fails with:
  *
  *     unresolvable 'jsr:' dependency: '@noflo/…@^1.6.0',
@@ -15,12 +15,12 @@
  *
  * So packages must publish dependencies-first. This script computes that
  * order from the actual dependency graph (`package.json` `dependencies`,
- * scoped to `@noflo/*` packages that carry a `jsr.json`), keeping
- * alphabetical order among otherwise-ready packages so the sequence is
- * deterministic. Used by the JSR publish loop in `.github/workflows/
- * publish.yml`.
+ * scoped to `@noflo/*` packages that carry a `jsr.json`). It keeps
+ * alphabetical order among otherwise-ready packages, so the sequence is
+ * deterministic. The JSR publish loop in `.github/workflows/publish.yml`
+ * uses it.
  *
- * Usage: node scripts/jsr-publish-order.js [<repo root>]
+ * Usage: node `scripts/jsr-publish-order.js` [<repo root>]
  *   Prints one `packages/<dir>` line per JSR package, dependencies first.
  *   (Empty output while no package ships a jsr.json yet.)
  */
@@ -32,7 +32,7 @@ import { join } from "node:path";
  * Computes the JSR-publishable packages in dependency-first order.
  *
  * @param {string} rootDir Repository root (containing `packages/`).
- * @returns {string[]} Package directory names (e.g. `["noflo", …]`), every
+ * @returns {string[]} Package directory names (for example `["noflo", …]`), every
  *   package listed after all of its `@noflo/*` dependencies.
  * @throws {Error} when the `@noflo` dependency graph has a cycle.
  */

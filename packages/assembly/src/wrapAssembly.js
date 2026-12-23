@@ -6,7 +6,7 @@
  * @file wrapAssembly module
  * @description Best-effort library-wide assembly decoration over a
  *   component registry (work document #36). Components that wrap cleanly
- *   become assembly participants; the rest stay native, with the skipped
+ *   become assembly participants. The rest stay native, with the skipped
  *   names and reasons reported.
  */
 
@@ -49,17 +49,18 @@ import { asAssembly } from "./asAssembly.js";
 /**
  * Wrap every component of the configured libraries in the registry as
  * assembly participants, leaving the rest native. Returns a decorated
- * registry with the same `list`/`get` contract: `list()` reports the
- * wrapped definitions, `get(name)` resolves them (fresh instances per
- * resolution — the wrapped component is a graph, instantiated per load).
+ * registry with the same `list` and `get` contract. `list()` reports the
+ * wrapped definitions. `get(name)` resolves them as fresh instances per
+ * resolution, because the wrapped component is a graph instantiated per
+ * load.
  *
- * Decoration is best-effort: no surveyed library is fully wrappable, so
+ * Decoration is best-effort. No surveyed library is fully wrappable, so
  * components the wrapper declines (addressable ports, streaming shapes)
  * stay native and land in the skip report. Skipped components resolve
  * through to their original definitions. Note that decoration
- * instantiates every matched component eagerly to harvest its ports —
- * acceptable for best-effort decoration of moderate libraries, but worth
- * remembering for very large ones.
+ * instantiates every matched component eagerly to harvest its ports.
+ * That is acceptable for best-effort decoration of moderate libraries,
+ * but worth remembering for very large ones.
  *
  * @param {WrapAssemblyRegistry} registry - The application registry to decorate
  * @param {WrapAssemblyConfig} config - Which libraries to wrap and how

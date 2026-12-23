@@ -7,43 +7,42 @@
  *   This is the one command a maintainer runs to ship a new version. It does
  *   every local step and then hands off the (interactive, mesh) publish:
  *
- *     1. pre-flight  — clean tree, tag v<version> not taken, packages lockstep
- *     2. checks      — npm run lint / npm test, plus a JSR publish dry-run
- *                      and a symbol-doc coverage gate (≥80%) when deno is
- *                      installed and any package ships a jsr.json
- *                      (skip with --skip-checks)
- *     3. version     — bump every packages/<pkg>/package.json (and jsr.json,
- *                      when present) to <version> and rewrite internal
- *                      workspace dependency refs in the companions'
- *                      package.json ("^old" -> "^<version>") (jsr.json deps
- *                      use jsr: ranges and are left untouched)
- *     4. changelog   — compile-changelog: stamp each package's [Unreleased] ->
- *                      [<version>] and compile a root CHANGELOG.md
- *     5. notes       — write the compiled [<version>] section to
- *                      RELEASE_NOTES.md (root) for pasting into the rngit
- *                      release-notes editor
- *     6. lockfile    — npm install --package-lock-only (best-effort)
- *     7. commit/tag  — one "release v<version>" commit + tag v<version>
- *     8. pack        — regenerate declarations (gitignored, adjacent .d.ts)
- *                      then npm pack --workspaces --pack-destination dist
- *     9. push        — git push origin <branch> --tags,
- *                      pushing the current branch under an explicit refspec
- *                      (rngit refuses to create a release for a tag that
- *                      isn't in its git source repo yet, and rejects bare
- *                      `HEAD` refspecs)
- *    10. publish     — copies the compiled release notes to the clipboard and
- *                      runs `rngit release <repo> create v<ver>:dist` (which
- *                      opens an editor — just paste). --no-publish defers it.
- *                      GitHub is mirrored automatically by a 3rd-party process,
- *                      and the v* tag there triggers the npm/JSR mirror
- *                      workflow.
+ *     1. pre-flight. Clean tree, tag v<version> not taken, packages lockstep
+ *     2. checks. `npm run lint` and `npm test`, plus a JSR publish dry-run
+ *        and a symbol-doc coverage gate (≥80%) when deno is
+ *        installed and any package ships a jsr.json
+ *        (skip with `--skip-checks`)
+ *     3. version. Bump every packages/<pkg>/package.json (and jsr.json,
+ *        when present) to <version>. Rewrite internal workspace
+ *        dependency refs in the companions'
+ *        package.json ("^old" to "^<version>"). jsr.json deps
+ *        use jsr: ranges and are left untouched
+ *     4. changelog. compile-changelog: stamp each package's [Unreleased]
+ *        as [<version>] and compile a root CHANGELOG.md
+ *     5. notes. Write the compiled [<version>] section to
+ *        RELEASE_NOTES.md (root) for pasting into the rngit
+ *        release-notes editor
+ *     6. lockfile. `npm install --package-lock-only` (best-effort)
+ *     7. commit and tag. One "release v<version>" commit plus tag v<version>
+ *     8. pack. Regenerate declarations (gitignored, adjacent .d.ts)
+ *        then `npm pack --workspaces --pack-destination dist`
+ *     9. push. `git push origin <branch> --tags`, pushing the current
+ *        branch under an explicit refspec. The rngit server refuses to
+ *        create a release for a tag that is not in its git source repo
+ *        yet. It also rejects bare `HEAD` refspecs
+ *    10. publish. Copy the compiled release notes to the clipboard and
+ *        run `rngit release <repo> create v<ver>:dist` (which
+ *        opens an editor, just paste). `--no-publish` defers it.
+ *        GitHub is mirrored automatically by a 3rd-party process,
+ *        and the v* tag there triggers the npm and JSR mirror
+ *        workflow.
  *
- *   --dry-run performs no mutations; it prints the plan and previews each
- *   tarball's contents via `npm pack --dry-run`.
+ *   `--dry-run` performs no mutations. It prints the plan and previews each
+ *   tarball's contents through `npm pack --dry-run`.
  *
  * Usage:
- *   node scripts/release.js <version> [--date YYYY-MM-DD] [--skip-checks]
- *                                    [--repo <rns-url>] [--dry-run] [--root <dir>]
+ *   node `scripts/release.js` <version> [`--date` YYYY-MM-DD] [`--skip-checks`]
+ *                                    [`--repo` <rns-url>] [`--dry-run`] [`--root` <dir>]
  */
 
 import { execSync } from "node:child_process";
@@ -65,7 +64,6 @@ const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const today = () => new Date().toISOString().slice(0, 10);
 
 // --- pure helpers (exported for the smoketest) ---------------------------
-
 /**
  * Return a cloned package.json object with `version` bumped and any internal
  * workspace dependency ref rewritten to `^<newVersion>`. External deps and all
@@ -143,9 +141,9 @@ export function packageMetas(root) {
 }
 
 /**
- * Names of the workspace packages — the dependency refs that a version bump
- * must rewrite in companion packages. Discovered dynamically so new packages
- * are picked up without touching this script.
+ * Names of the workspace packages. They are the dependency refs that a
+ * version bump must rewrite in companion packages. Discovery is dynamic,
+ * so new packages are picked up without touching this script.
  * @param {string} root
  * @returns {string[]}
  */
@@ -168,8 +166,8 @@ function tagExists(root, tag) {
 }
 
 /**
- * The rngit source repo to publish to is the git "origin" remote — not the
- * public mirror advertised in package.json#repository (that is where releases
+ * The rngit source repo to publish to is the git "origin" remote. It is not
+ * the public mirror advertised in package.json#repository (that is where releases
  * get *mirrored*, not where they are published from).
  * @param {string} root
  * @returns {string | null}
@@ -192,8 +190,8 @@ export function currentBranch(root) {
 }
 
 /**
- * Whether an `npm view` failure's combined stdout/stderr text indicates the
- * package does not exist on the registry — as opposed to a network or auth
+ * Whether an `npm view` failure's combined stdout and stderr text indicates the
+ * package does not exist on the registry. This is as opposed to a network or auth
  * error, where existence is simply unknown and the check stays silent.
  * @param {string} errText
  * @returns {boolean}
@@ -204,12 +202,12 @@ export function isNpmNotFound(errText) {
 
 /**
  * Package names that have never been published to npm. OIDC trusted
- * publishing cannot create new package names, so a workspace package missing
- * from the registry needs a manual first publish before the tag-triggered CI
- * publish run can ship it.
+ * publishing cannot create new package names. A workspace package missing
+ * from the registry then needs a manual first publish before the
+ * tag-triggered CI publish run can ship it.
  * @param {ReturnType<typeof packageMetas>} metas
  * @returns {string[]} Scoped names not found on the registry. Lookup failures
- *   other than "not found" (offline, auth) are skipped — the check is
+ *   other than "not found" (offline, auth) are skipped. The check is
  *   advisory, not a gate.
  */
 export function npmUnpublished(metas) {
@@ -254,7 +252,7 @@ function packPreview(pkgDir) {
  * Best-effort copy text into the system clipboard using whichever OS tool is
  * available. Returns the command that worked, or null if none did (the caller
  * then falls back to pointing at the RELEASE_NOTES.md file). Uses only
- * system-provided tools — no npm dependency.
+ * system-provided tools. No npm dependency.
  * @param {string} text
  * @returns {string | null}
  */

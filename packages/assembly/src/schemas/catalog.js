@@ -2,8 +2,8 @@
 //     SPDX-License-Identifier: MIT
 
 /**
- * Generated from `schemas/catalog.json` — the shipped artifact is the JSON
- * file; this module mirrors it for dependency-free runtime access. The
+ * Generated from `schemas/catalog.json`. The shipped artifact is the JSON
+ * file, and this module mirrors it for dependency-free runtime access. The
  * test suite verifies the two stay identical.
  */
 export const AssemblyCatalog = {
