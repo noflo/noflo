@@ -1,8 +1,8 @@
-# `@noflo/nodejs` — NoFlo host for Node.js
+# `@noflo/nodejs`: NoFlo host for Node.js
 
-Command-line host for running [NoFlo](https://noflojs.org) programs on Node.js as observable, mesh-reachable runtimes. The host loads your project's graph, discovers your component libraries, and serves the running program as an [FBP Protocol 2.0](https://github.com/noflo/noflo) runtime over [Reticulum](https://reticulum.network) — inspectable and live-editable from tools like noflo-ui, over the mesh, with [Dacar](https://github.com/noflo/dacar) deciding who is allowed to do what.
+Command-line host for running [NoFlo](https://noflojs.org) programs on Node.js as observable, mesh-reachable runtimes. The host loads your project's graph and discovers your component libraries. It serves the running program as an [FBP Protocol 2.0](https://github.com/noflo/noflo) runtime over [Reticulum](https://reticulum.network). Tools like noflo-ui can inspect and live-edit it over the mesh, with [Dacar](https://github.com/noflo/dacar) deciding who is allowed to do what.
 
-This is the 2.x re-architecture of the legacy `noflo-nodejs` CLI: the 1.x runtime stack (WebSocket/WebRTC servers speaking fbp-protocol 1.x, secret-based auth, flowhub-registry pings, mDNS advertisement) is replaced by the in-tree `@noflo/runtime` speaking FBP Protocol 2.0 over Reticulum links, with Dacar capability grants instead of secrets.
+This is the 2.x re-architecture of the legacy `noflo-nodejs` CLI. The 1.x runtime stack is replaced by the in-tree `@noflo/runtime` speaking FBP Protocol 2.0 over Reticulum links, with Dacar capability grants instead of secrets. The 1.x stack had WebSocket and WebRTC servers speaking fbp-protocol 1.x, secret-based auth, flowhub-registry pings, and mDNS advertisement.
 
 ## Install
 
@@ -23,7 +23,7 @@ $ npm install @noflo/noflo @noflo/nodejs
 $ npm install @noflo/core @noflo/strings   # whatever component libraries you need
 ```
 
-Initialize a Dacar node store for the machine (authorization is mandatory — without it, every client is denied):
+Initialize a Dacar node store for the machine. Authorization is mandatory. Without it, every client is denied:
 
 ```shell
 $ npx dacar init
@@ -80,13 +80,13 @@ Boolean flags accept both bare form (`--batch`) and explicit values (`--batch fa
 
 ## Mesh attachment
 
-The host connects to the Reticulum network using the ecosystem connection chain: if a local shared Reticulum instance is running (an rnsd), the host attaches to it over the shared-instance socket — the shared instance already owns the mesh interfaces. Otherwise the host opens an AutoInterface (zero-config LAN peering), adding an explicit rnsd uplink when `rnsHost`/`rnsPort` are configured. On machines with no usable network interfaces the host still runs the program — it just announces to nobody.
+The host connects to the Reticulum network using the ecosystem connection chain. If a local shared Reticulum instance is running (an rnsd), the host attaches to it over the shared-instance socket. The shared instance already owns the mesh interfaces. Otherwise the host opens an AutoInterface (zero-config LAN peering), adding an explicit rnsd uplink when `rnsHost` and `rnsPort` are configured. On machines with no usable network interfaces the host still runs the program. It just announces to nobody.
 
-The host's Reticulum identity is generated on first run and persisted under the transport storage directory; peers that cache the public key keep recognizing the runtime across restarts. A corrupt key file surfaces loudly instead of being regenerated, since that would change the node's address.
+The host's Reticulum identity is generated on first run and persisted under the transport storage directory. Peers that cache the public key keep recognizing the runtime across restarts. A corrupt key file surfaces loudly instead of being regenerated, since that would change the node's address.
 
 ## Authorization with Dacar
 
-Access control is [Dacar](https://github.com/noflo/dacar): a decentralized, offline-first capability system where signed grants replicate over the mesh and every node evaluates locally, deny-closed. There are no secrets or allow lists in the host configuration — the Dacar node store *is* the authorization configuration, and the host reads it from the location the `dacar` CLI maintains (`DACAR_HOME`, default `~/.dacar`; override with `dacarStore`).
+Access control is [Dacar](https://github.com/noflo/dacar): a decentralized, offline-first capability system where signed grants replicate over the mesh and every node evaluates locally, deny-closed. There are no secrets or allow lists in the host configuration. The Dacar node store *is* the authorization configuration. The host reads it from the location the `dacar` CLI maintains (`DACAR_HOME`, default `~/.dacar`, overridable with `dacarStore`).
 
 The runtime's commands address a single Dacar object, `noflo.runtime/<name>` by default, where `<name>` is the configured node name, slugified. Capability relations map one-to-one onto the protocol's capability bits: `graph.read`, `graph.edit`, `metadata.sync`, `telemetry.read`, `component.read`, `component.write`, `lifecycle.ctrl`, and `admin`. Additionally, the host defines the coarse relation `access`, whose grant on the object confers the full capability mask.
 
@@ -100,18 +100,18 @@ $ dacar identity show            # the runtime's identity hash (print for your r
 $ dacar anchor add <admin-hash>  # trust the project administrator's identity
 ```
 
-The trust anchor is the identity whose signed grant operations this machine accepts — typically the project owner. Run `dacar sync` (or receive deltas by any transport, see below) to keep the grant state current. When initializing a multi-machine deployment, share the Privacy Salt out-of-band first (`dacar init --salt dacar-salt.hex` on every node); without a shared salt the grants stored on one machine are unreadable on another.
+The trust anchor is the identity whose signed grant operations this machine accepts, typically the project owner. Run `dacar sync` (or receive deltas by any transport, see below) to keep the grant state current. When initializing a multi-machine deployment, share the Privacy Salt out-of-band first (`dacar init --salt dacar-salt.hex` on every node). Without a shared salt the grants stored on one machine are unreadable on another.
 
 ### a) Granting a user access to the runtime
 
-On the machine where grants are made — the administrator's machine, whose identity is the runtime machine's trust anchor — grant the user the coarse `access` relation on the runtime's object:
+Grants are made on the administrator's machine, whose identity is the runtime machine's trust anchor. Grant the user the coarse `access` relation on the runtime's object:
 
 ```shell
 $ dacar alias add alice <alice-identity-hash>   # optional, human-readable alias
 $ dacar grant alice access noflo.runtime/my-project
 ```
 
-`access` confers the full capability mask (read, edit, telemetry, component source, lifecycle control) — the right default for a developer working on their own project. Verify locally with `dacar check alice access noflo.runtime/my-project`. For restricted roles, grant individual relations instead:
+`access` confers the full capability mask (read, edit, telemetry, component source, lifecycle control). That is the right default for a developer working on their own project. Verify locally with `dacar check alice access noflo.runtime/my-project`. For restricted roles, grant individual relations instead:
 
 ```shell
 $ dacar grant alice telemetry.read noflo.runtime/my-project   # observation without edit rights
@@ -121,16 +121,16 @@ The grant is signed immediately with the administrator's key and applied to the 
 
 ### b) Getting the grant onto the machine the runtime runs on
 
-If grants are made on a different machine than the one running the runtime, the signed delta needs to cross the gap. Two ways, both ending in the runtime host picking the state up on its next reload (or `kill -HUP`):
+If grants are made on a different machine than the one running the runtime, the signed delta needs to cross the gap. Two ways exist, both ending in the runtime host picking the state up on its next reload (or `kill -HUP`):
 
-**Over the mesh** — the grant is signed on the admin machine and published to the plane's RFed broadcast channel; the runtime machine pulls it:
+**Over the mesh**. The grant is signed on the admin machine and published to the plane's RFed broadcast channel. The runtime machine pulls it:
 
 ```shell
 admin$ dacar grant alice access noflo.runtime/my-project --publish
 runtime$ dacar sync        # pull pending deltas from the rfed channel
 ```
 
-**Over any transport** — export the signed delta as a file and move it however the deployment moves bytes (USB stick, LXMF, QR code — Dacar deltas also travel as Paper Messages):
+**Over any transport**. Export the signed delta as a file. Move it however the deployment moves bytes (USB stick, LXMF, QR code, or Dacar deltas traveling as Paper Messages):
 
 ```shell
 admin$ dacar grant alice access noflo.runtime/my-project --no-apply > delta.hex
@@ -148,20 +148,20 @@ The host logs `Dacar grant state reloaded`. Until a grant arrives, evaluation is
 
 ### Running without a grant store
 
-The host starts even when no Dacar store exists — useful for batch execution — but warns that every client will be denied. Initialize one with `dacar init` to make the runtime reachable by tools.
+The host starts even when no Dacar store exists, which is useful for batch execution. It warns that every client will be denied. Initialize one with `dacar init` to make the runtime reachable by tools.
 
 ## Running multiple runtimes
 
-The recommended deployment shape is **one `noflo-nodejs` process per main graph**: each process is one runtime with its own identity and destination, which is how the mesh addresses programs.
+The recommended deployment shape is **one `noflo-nodejs` process per main graph**. Each process is one runtime with its own identity and destination. That is how the mesh addresses programs.
 
-Every runtime announces from its own Reticulum identity, and the identity lives in the transport storage — so each concurrent runtime instance needs its own storage, mirroring how Reticulum itself separates instances (`rnsd --configdir`):
+Every runtime announces from its own Reticulum identity, and the identity lives in the transport storage. Each concurrent runtime instance therefore needs its own storage, mirroring how Reticulum itself separates instances (`rnsd --configdir`):
 
 ```shell
 $ noflo-nodejs --name worker-a --storage .noflo/rns-a --graph graphs/Main.json
 $ noflo-nodejs --name worker-b --storage .noflo/rns-b --graph graphs/Other.json
 ```
 
-Starting a second host with the same storage fails fast with the holder's pid: two transports speaking for one identity breaks addressing. A stale lock left by a crashed process is detected and broken automatically via the recorded pid.
+Starting a second host with the same storage fails fast with the holder's pid. Two transports speaking for one identity breaks addressing. A stale lock left by a crashed process is detected and broken automatically via the recorded pid.
 
 The Dacar grant store is different: it is shared, read-only state for authorization evaluation, so any number of runtime instances can evaluate against the same `~/.dacar`.
 
@@ -171,7 +171,7 @@ The host discovers components the same way `@noflo/loader-node` does: the projec
 
 ## Traces
 
-With `--trace`, the host records the execution with the engine's native trace recorder and writes a streamable trace file (the FBP Protocol 2.0 format: a topology snapshot frame followed by delta-encoded execution chunks) into the project's `.flowtrace/` directory. The file is flushed when the network ends, on `SIGTERM`/`SIGINT`, and on demand via `SIGUSR2` — send `kill -USR2` to snapshot a long-running program without stopping it.
+With `--trace`, the host records the execution with the engine's native trace recorder. It writes a streamable trace file (the FBP Protocol 2.0 format: a topology snapshot frame followed by delta-encoded execution chunks) into the project's `.flowtrace/` directory. The file is flushed when the network ends, on `SIGTERM` and `SIGINT`, and on demand via `SIGUSR2`. Send `kill -USR2` to snapshot a long-running program without stopping it.
 
 ## Signals
 
@@ -195,12 +195,12 @@ const host = await run(graphModelOrPath, {
 await host.stop();
 ```
 
-An optional `preStart` hook runs after the host is created but before the mesh binding, e.g. for registering additional components.
+An optional `preStart` hook runs after the host is created but before the mesh binding, for example for registering additional components.
 
 ## Migrating from 1.x
 
-- The `--host`, `--port`, `--tls-key`, `--tls-cert`, `--secret`, and `--permissions` options are gone: there is no listening socket and no secret-based auth. Runtimes are addressed by their Reticulum identity and authorized by Dacar grants.
-- `--protocol webrtc`, `--signaller`, `--mdns`, and `--registry` are gone: discovery is the runtime's announce on the mesh.
-- `--open` is gone for now; the mesh-based noflo-ui does not need a URL launcher.
-- Graphs load through `@noflo/graph`, components through the 2.x registry contract — 1.x component libraries need the modernization pass before this host can run them.
+- The `--host`, `--port`, `--tls-key`, `--tls-cert`, `--secret`, and `--permissions` options are gone. There is no listening socket and no secret-based auth. Runtimes are addressed by their Reticulum identity and authorized by Dacar grants.
+- `--protocol webrtc`, `--signaller`, `--mdns`, and `--registry` are gone. Discovery is the runtime's announce on the mesh.
+- `--open` is gone for now. The mesh-based noflo-ui does not need a URL launcher.
+- Graphs load through `@noflo/graph`, and components load through the 2.x registry contract. 1.x component libraries need the modernization pass before this host can run them.
 - Trace files are the streamable FBP Protocol 2.0 format (`.trace`), not the legacy flowtrace JSON.

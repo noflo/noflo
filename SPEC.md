@@ -3,7 +3,7 @@ NoFlo Specification
 
 ## Objective
 
-NoFlo is a JavaScript implementation of the Flow-Based Programming paradigm for both browsers and server-based JavaScript engines (Node.js etc). NoFlo is meant to be usable as a library that can define and run a full program, or be used for a smaller part of an existing system.
+NoFlo is a JavaScript implementation of the Flow-Based Programming paradigm for both browsers and server-based JavaScript engines (Node.js and others). NoFlo is meant to be usable as a library that can define and run a full program. It can also be used for a smaller part of an existing system.
 
 Flow-Based Programming as implemented in NoFlo is a general purpose programming paradigm.
 
@@ -57,7 +57,7 @@ NoFlo 2.x series goals:
 
 ## Project structure
 
-NoFlo is developed as a monorepo managed with npm workspaces. The commands above are run from the repository root and apply to all workspace packages. New workspace packages are published under the `@noflo` npm/JSR namespace. The NoFlo core package remains MIT licensed; new packages are licensed under EUPL-1.2.
+NoFlo is developed as a monorepo managed with npm workspaces. The commands above are run from the repository root and apply to all workspace packages. New workspace packages are published under the `@noflo` npm and JSR namespace. The NoFlo core package remains MIT licensed. New packages are licensed under EUPL-1.2.
 
 - `packages/noflo/`: the NoFlo npm package
   - `src/`: library source code
@@ -67,11 +67,11 @@ NoFlo is developed as a monorepo managed with npm workspaces. The commands above
 - `documents/`: living architecture documentation in Markdown format (component loading, port schemas, flowtrace, the component-library migration protocol)
 - `packages/assembly/docs/`: the Assembly Line design-pattern documentation
 
-Technical work is planned using work documents (in Markdown) that are managed [using rngit](https://reticulum.network/manual/git.html#work-documents) in <rns://3ea5aad068a337670f5bb8073226adb4/public/noflo>.
+Technical work is planned using work documents (in Markdown) that are managed [using rngit](https://reticulum.network/manual/git.html#work-documents) in `rns://3ea5aad068a337670f5bb8073226adb4/public/noflo`.
 
 ## Boundaries
 
 - ✅ **Always**: create a branch for any major change set, run tests after every change set
-- ✅ **Always:** Defer deep implementation mechanics (e.g., internal stream queue management, backpressure hand-offs, exact loader interfaces) to dedicated Work Documents managed in `rngit`. The `SPEC.md` defines the architectural contract; Work Documents dictate the execution.
+- ✅ **Always:** Defer deep implementation mechanics (for example internal stream queue management, backpressure hand-offs, and exact loader interfaces) to dedicated Work Documents managed in `rngit`. The `SPEC.md` defines the architectural contract. Work Documents dictate the execution.
 - ⚠️ **Ask first**: changes to public API, adding dependencies, modify CI config
 - 🚫 **Never**: AI agents may not make commits on their own

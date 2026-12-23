@@ -1,17 +1,17 @@
 # Component loading in NoFlo 2.0
 
-This document captures the component-loading architecture introduced by the registry-only core (work documents #6 and #16), including the patterns applications use to supply components. It is living documentation: extend it as more loading patterns solidify on the 2.0 line.
+This document captures the component-loading architecture introduced by the registry-only core (work documents #6 and #16), including the patterns applications use to supply components. It is living documentation. Extend it as more loading patterns solidify on the 2.0 line.
 
 ## The registry contract
 
 NoFlo core no longer discovers components. An application supplies a component registry when constructing a loader or network:
 
-- `list()` — required. Returns the component catalog as an object mapping names to component definitions. Synchronous: the registry is ready and populated at handoff, and the loader reads it once at construction
-- `get(name)` — optional. Resolves a component by name asynchronously, covering names not present in `list()` (lazy imports, #593-style dummy components for top-down design)
-- `setSource(packageId, name, source, language)` and `getSource(name)` — optional. Source storage for systems that edit component code at runtime (FBP protocol runtimes, IDE sessions)
-- `change` and `invalidate` events — optional. Registries that are EventTargets can signal updated components (`change`, with `detail: { name }`) or a fully changed catalog (`invalidate`); the loader refreshes its cache accordingly. Static registries simply never dispatch
+- `list()`. Required. Returns the component catalog as an object mapping names to component definitions. It is synchronous: the registry is ready and populated at handoff, and the loader reads it once at construction
+- `get(name)`. Optional. Resolves a component by name asynchronously, covering names not present in `list()` (lazy imports, #593-style dummy components for top-down design)
+- `setSource(packageId, name, source, language)` and `getSource(name)`. Optional. Source storage for systems that edit component code at runtime (FBP protocol runtimes, IDE sessions)
+- `change` and `invalidate` events. Optional. Registries that are EventTargets can signal updated components (`change`, with `detail: { name }`) or a fully changed catalog (`invalidate`). The loader refreshes its cache accordingly. Static registries simply never dispatch
 
-A component definition is a platform-neutral value: an ESM module object exporting `getComponent`, a factory function returning a component instance, or a live `GraphModel` (or FBP JSON object) which the loader wraps in a subgraph. There are no path strings, no source evaluation, and no filesystem access in core.
+A component definition is a platform-neutral value. It is an ESM module object exporting `getComponent`. It can be a factory function returning a component instance. It can also be a live `GraphModel` (or FBP JSON object) which the loader wraps in a subgraph. There are no path strings, no source evaluation, and no filesystem access in core.
 
 ## Minimal static registry (browser)
 
@@ -33,7 +33,7 @@ const registry = {
 const network = await noflo.createNetwork(graph, { registry });
 ```
 
-The values are the imported ESM module namespace objects themselves; the loader only requires `getComponent` to be a function on them. Graph components work the same way: put a `GraphModel` or FBP JSON object in the list and the loader instantiates the `Subgraph` wrapper around it.
+The values are the imported ESM module namespace objects themselves. The loader only requires `getComponent` to be a function on them. Graph components work the same way: put a `GraphModel` or FBP JSON object in the list and the loader instantiates the `Subgraph` wrapper around it.
 
 No class, no factory, no build step, no bundler plugin. The 1.x equivalent required generating a loader module with the `noflo-component-loader` webpack plugin.
 
@@ -65,13 +65,13 @@ const registry = await createNodeModulesRegistry(process.cwd());
 const network = await noflo.createNetwork(graph, { registry });
 ```
 
-The factory discovers components and graph files (registering graphs as pre-parsed `GraphModel`s), supports the `fbp.json` manifest cache (`noflo-cache-preheat`), transpiles TypeScript components when a compiler is installed, evaluates component sources for `setSource`, and drives `noflo.loader` plugin modules from package manifests. A plugin module's default export is a function receiving a registration shim (`registerComponent`, `registerGraph`, `setLibraryIcon`) and returning a Promise (or nothing) that settles when its registration work is done.
+The factory discovers components and graph files (registering graphs as pre-parsed `GraphModel`s). It supports the `fbp.json` manifest cache (`noflo-cache-preheat`), transpiles TypeScript components when a compiler is installed, evaluates component sources for `setSource`, and drives `noflo.loader` plugin modules from package manifests. A plugin module's default export is a function receiving a registration shim (`registerComponent`, `registerGraph`, `setLibraryIcon`) and returning a Promise (or nothing). The promise settles when its registration work is done.
 
 ## Passing registries around
 
 - `new noflo.ComponentLoader({ registry })` constructs a loader around a registry
 - `noflo.createNetwork(graph, { registry })` and `noflo.asPromise(component, { registry })` construct one when no loader is given
 - Subgraph child networks inherit the parent loader, so the registry applies to the whole network tree
-- Runtimes that edit component sources keep their own reference to the registry and call `setSource` on it directly; the loader stays current through `change` events
+- Runtimes that edit component sources keep their own reference to the registry and call `setSource` on it directly. The loader stays current through `change` events
 
 For migrating an existing 1.x component library to this architecture (layout, discovery rules, Process API, testing), see [component-library-migration.md](./component-library-migration.md).

@@ -21,7 +21,7 @@ A process is a node name followed by a component in parentheses:
 Read(ReadFile) OUT -> IN Split(SplitStr)
 ```
 
-`Read` is the process name and `ReadFile` the component it instantiates. The component may be a namespaced path like `core/Repeat` or `my-package/My-Comp-1`. Node names are `[a-zA-Z_][a-zA-Z0-9_-]*`; components are `[a-zA-Z/0-9_-]*`.
+`Read` is the process name and `ReadFile` the component it instantiates. The component may be a namespaced path like `core/Repeat` or `my-package/My-Comp-1`. Node names are `[a-zA-Z_][a-zA-Z0-9_-]*`. Components are `[a-zA-Z/0-9_-]*`.
 
 A component can be declared once and referenced by name afterwards:
 
@@ -29,7 +29,7 @@ A component can be declared once and referenced by name afterwards:
 Read(ReadFile) OUT -> IN Split(SplitStr) -> IN Display(Output)
 ```
 
-The last component declaration for a name wins; a redeclaration with an empty component `A()` keeps the earlier one.
+The last component declaration for a name wins. A redeclaration with an empty component `A()` keeps the earlier one.
 
 ### Anonymous processes
 
@@ -66,7 +66,7 @@ Multiple connections can share a line separated by commas, or span multiple line
 A(a) -> B(b), C(c) -> B(b)
 ```
 
-A chain broken across a newline is a syntax error: connections must complete on a single line, except that an IIP JSON literal may span lines (see below).
+A chain broken across a newline is a syntax error. Connections must complete on a single line, except that an IIP JSON literal may span lines (see below).
 
 ### Array ports
 
@@ -78,7 +78,7 @@ A(a) OUT[0] -> IN[1] B(b)
 
 ### Initial information packets (IIPs)
 
-An IIP sends initial data to a port. Single-quoted strings (with only `\'` escaped) or any JSON literal — numbers, strings, objects, arrays, `null`:
+An IIP sends initial data to a port. It is written as single-quoted strings (with only `\'` escaped) or any JSON literal: numbers, strings, objects, arrays, `null`:
 
 ```fbp
 '8003' -> LISTEN WebServer(HTTP/Server)
@@ -93,7 +93,7 @@ An IIP can appear at the start of a chain or in the middle of one:
 GreetUser() DATA -> OPTIONS Render() OUT -> STRING WriteResponse()
 ```
 
-Multiple IIPs to the same port are allowed, each becoming its own connection. JSON object and array literals may span multiple lines; the connection continues on the following line.
+Multiple IIPs to the same port are allowed, each becoming its own connection. JSON object and array literals may span multiple lines. The connection continues on the following line.
 
 ### Exports
 
@@ -158,13 +158,13 @@ A(a) -(queueSize=10,note=drop-oldest)> B(b)
 '8003' -(priority=high)> LISTEN WebServer(HTTP/Server)
 ```
 
-Parsed metadata appears as a `metadata` object on the connection; connections without a metadata arrow have no `metadata` property. Spaces inside the metadata block are not allowed.
+Parsed metadata appears as a `metadata` object on the connection. Connections without a metadata arrow have no `metadata` property. Spaces inside the metadata block are not allowed.
 
-DSL metadata values are strings, except for the known numeric keys — `x`, `y`, `ui.x`, `ui.y`, and `highWaterMark` — which are cast to numbers so the core resolver can use them directly. Typing of any other edge metadata is applied editor-side from the metadata catalog's JSON Schema declarations, not by the parser.
+DSL metadata values are strings, except for the known numeric keys (`x`, `y`, `ui.x`, `ui.y`, and `highWaterMark`), which are cast to numbers so the core resolver can use them directly. Typing of any other edge metadata is applied editor-side from the metadata catalog's JSON Schema declarations, not by the parser.
 
 ### Annotations
 
-Comment lines of the form `# @key value` become graph properties instead of comments. `# @runtime noflo` populates `graph.properties.environment.type`; any other key is stored directly in `properties`:
+Comment lines of the form `# @key value` become graph properties instead of comments. `# @runtime noflo` populates `graph.properties.environment.type`. Any other key is stored directly in `properties`:
 
 ```fbp
 # @runtime noflo
@@ -172,13 +172,13 @@ Comment lines of the form `# @key value` become graph properties instead of comm
 A(a) -> B(b)
 ```
 
-An annotation requires a key, a space, a value, and a trailing line break — `# @icon` without a value is just a comment. Only one annotation is recognized per line.
+An annotation requires a key, a space, a value, and a trailing line break. `# @icon` without a value is just a comment. Only one annotation is recognized per line.
 
 ### Case sensitivity
 
 By default, port names are case-sensitive: `DATA` and `Data` are different ports. Process names and components are always matched exactly.
 
-Passing `{ caseSensitive: false }` to `parse()` lowercases all port names — in connections, IIP targets, exports, and the default `IN`/`OUT` — mirroring the reference `fbp` parser's behavior. The chosen mode is reported in the `caseSensitive` field of the parsed graph.
+Passing `{ caseSensitive: false }` to `parse()` lowercases all port names (in connections, IIP targets, exports, and the default `IN` and `OUT`), mirroring the reference `fbp` parser's behavior. The chosen mode is reported in the `caseSensitive` field of the parsed graph.
 
 ```js
 parse("A(a) Data -> in B(b)", { caseSensitive: false })
@@ -204,7 +204,7 @@ port         = portname ("[" index "]")?
 iip          = quoted-string / json-value
 ```
 
-Spaces are significant around ports; `A(a)OUT -> INB(b)` does not parse. Lines can be terminated with an optional comma, an optional comment, and a line break (`\n`, `\r\n`, U+2028, or U+2029).
+Spaces are significant around ports. `A(a)OUT -> INB(b)` does not parse. Lines can be terminated with an optional comma, an optional comment, and a line break (`\n`, `\r\n`, U+2028, or U+2029).
 
 ## Graph JSON output
 

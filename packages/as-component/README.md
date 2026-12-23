@@ -22,7 +22,7 @@ export function getComponent() {
 }
 ```
 
-Built-in JavaScript functions don't make their arguments introspectable, so wrap them in a named function to expose the arguments as ports.
+Built-in JavaScript functions do not make their arguments introspectable. Wrap them in a named function to expose the arguments as ports.
 
 ## License
 

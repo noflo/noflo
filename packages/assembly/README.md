@@ -2,13 +2,13 @@
 
 Industrial approach to writing NoFlo applications
 
-Assembly Line provides message-relay conventions for NoFlo programs: a shared message envelope (`msg.errors` for error accumulation), a small library of validation helpers, and a `Component` base class where components either declare a `relay(msg, output)` hook for single-input processing or a `processMessage(input, output)` hook for multi-port ones.
+Assembly Line provides message-relay conventions for NoFlo programs. The conventions include a shared message envelope (`msg.errors` for error accumulation) and a small library of validation helpers. A `Component` base class lets components either declare a `relay(msg, output)` hook for single-input processing or a `processMessage(input, output)` hook for multi-port ones.
 
 ## Goals
 
 - Build your application like a real world production
 - Make development with [NoFlo](https://noflojs.org) more fun by reducing component boilerplate and the complexity of graphs
-- Follow best practices for concurrency, error handling, etc. to avoid common pitfalls
+- Follow best practices for concurrency, error handling, and more, to avoid common pitfalls
 - ES modules first
 
 ## Usage
@@ -29,7 +29,7 @@ An [example](https://github.com/noflo/noflo/tree/master/packages/assembly/exampl
 
 The Assembly Line design pattern, conventions, and the `asAssembly` wrapping machinery are documented in [docs/](./docs/index.md):
 
-- [Introduction](./docs/introduction.md) — rationale and mental model
+- [Introduction](./docs/introduction.md): rationale and mental model
 - [Components and ports](./docs/components-and-ports.md)
 - [Message passing](./docs/message-passing.md)
 - [Error handling](./docs/error-handling.md)
